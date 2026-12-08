@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useSearchParams, Link } from 'react-router-dom'
-import { X, Folder, FolderOpen, FolderPlus, LayoutGrid, Palette, Globe, User, LogOut, LogIn, Settings, Trash2, Search, ChevronLeft, ChevronRight, BookOpen, Plus, Bookmark, Heart } from 'lucide-react'
+import { X, Folder, FolderOpen, FolderPlus, LayoutGrid, Palette, Globe, User, LogOut, LogIn, Settings, Trash2, ChevronLeft, ChevronRight, BookOpen, Plus, Bookmark, Heart } from 'lucide-react'
 import { ClerkProvider, useAuth, useClerk } from '@clerk/clerk-react'
 
 import AccountPage from './pages/AccountPage'
@@ -8,7 +8,6 @@ import EditorPage from './pages/EditorPage'
 import ViewerPage from './pages/ViewerPage'
 import StudyPage from './pages/study/StudyPage'
 import LandingPage from './pages/LandingPage'
-import { GlobalSearchModal } from './components/GlobalSearchModal'
 import { AddToFolderModal } from './components/AddToFolderModal'
 import { CardPreview } from './components/CardPreview'
 import { useModal, Modal } from './components/Modal'
@@ -393,14 +392,12 @@ function t(key) {
       open_folder: "開く",
       theme_label: "テーマ",
       account_label: "アカウント",
-      search_all_cards: "すべてのカードを検索",
       menu_login: "ログイン/登録",
       menu_account_info: "アカウント情報",
       menu_logout: "ログアウト",
       tab_my_folders: "マイドライブ",
       tab_global_folders: "公開フォルダ",
       search_placeholder: "フォルダーを検索...",
-      btn_search: "検索",
       guest_message: "ログインするとフォルダを作成できます。",
       guest_login_btn: "ログインする",
       folder_settings_title: "フォルダ設定",
@@ -480,14 +477,12 @@ function t(key) {
       open_folder: "Open",
       theme_label: "Theme",
       account_label: "Account",
-      search_all_cards: "Search all cards",
       menu_login: "Login / Register",
       menu_account_info: "Account Info",
       menu_logout: "Logout",
       tab_my_folders: "My Drive",
       tab_global_folders: "Public Folders",
       search_placeholder: "Search folders...",
-      btn_search: "Search",
       guest_message: "Log in to create folders.",
       guest_login_btn: "Login",
       folder_settings_title: "Folder Settings",
@@ -636,6 +631,7 @@ function HomePage({ clerkAvailable, clerkLoaded: clerkLoadedProp, devLogin, isSi
   const [folders, setFolders] = useState([])
   const [globalCards, setGlobalCards] = useState([])
   const [searchInput, setSearchInput] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
   const [page, setPage] = useState(1)
 
   useEffect(() => {
@@ -647,6 +643,14 @@ function HomePage({ clerkAvailable, clerkLoaded: clerkLoadedProp, devLogin, isSi
       })
     }
   }, [searchParams])
+
+  useEffect(() => {
+    const timeout = setTimeout(() => {
+      setSearchQuery(searchInput.trim())
+      setPage(1)
+    }, 300)
+    return () => clearTimeout(timeout)
+  }, [searchInput])
   const [folderTotalPages, setFolderTotalPages] = useState(1)
   const [cardTotalPages, setCardTotalPages] = useState(1)
   const [themeMenuOpen, setThemeMenuOpen] = useState(false)
@@ -656,7 +660,6 @@ function HomePage({ clerkAvailable, clerkLoaded: clerkLoadedProp, devLogin, isSi
   const [lang, setLang] = useState(() => localStorage.getItem('app-lang') || 'ja')
   const [showSettingsModal, setShowSettingsModal] = useState(false)
   const [editingFolder, setEditingFolder] = useState(null)
-  const [showSearchModal, setShowSearchModal] = useState(false)
   const [showAddToFolderModal, setShowAddToFolderModal] = useState(false)
   const [selectedCard, setSelectedCard] = useState(null)
   const [flippedCards, setFlippedCards] = useState({})
@@ -693,7 +696,7 @@ const loadFolders = useCallback(async () => {
     const endpoint = '/folders'
     const params = new URLSearchParams({
       page,
-      q: searchInput,
+      q: searchQuery,
       tab: activeTab,
     })
     try {
@@ -720,7 +723,7 @@ const loadFolders = useCallback(async () => {
         setFoldersLoading(false)
       }
     }
-  }, [activeTab, page, searchInput, user, userLoading])
+  }, [activeTab, page, searchQuery, user, userLoading])
 
   const toggleFavorite = async (folderId) => {
     if (!user) return
@@ -785,7 +788,7 @@ const loadGlobalCards = useCallback(async (pageOverride) => {
     const requestPage = pageOverride ?? page
     const params = new URLSearchParams({
       page: requestPage,
-      search: searchInput,
+      search: searchQuery,
     })
     try {
       const res = await apiFetch(`/cards/public?${params}`)
@@ -814,12 +817,11 @@ const loadGlobalCards = useCallback(async (pageOverride) => {
         setGlobalCardsLoading(false)
       }
     }
-  }, [page, searchInput])
+  }, [page, searchQuery])
 
   useEffect(() => {
-    const tab = searchParams.get('tab')
-    if (tab === 'global-cards') requestAnimationFrame(() => loadGlobalCards())
-  }, [searchParams, loadGlobalCards])
+    if (activeTab === 'global-cards') requestAnimationFrame(() => loadGlobalCards())
+  }, [activeTab, loadGlobalCards])
 
   const exchangeClerkToken = useCallback(async () => {
     if (exchangingRef.current) return
@@ -1105,10 +1107,16 @@ localStorage.removeItem('session:v1')
 
   const handleSearchSubmit = (event) => {
     event.preventDefault()
-    if (isCardTab) {
-      loadGlobalCards()
-    } else {
-      loadFolders()
+    const nextQuery = searchInput.trim()
+    const queryChanged = nextQuery !== searchQuery
+    setSearchQuery(nextQuery)
+    setPage(1)
+    if (!queryChanged) {
+      if (isCardTab) {
+        loadGlobalCards(1)
+      } else {
+        loadFolders()
+      }
     }
   }
 
@@ -1208,7 +1216,6 @@ localStorage.removeItem('session:v1')
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
               />
-              <button type="submit" className="os-search-btn">{t('btn_search')}</button>
             </form>
 
             {user && (
@@ -1216,16 +1223,6 @@ localStorage.removeItem('session:v1')
                 <FolderPlus size={17} /> <span>{t('btn_create_folder')}</span>
               </button>
             )}
-
-            <button
-              type="button"
-              className="os-icon-btn"
-              onClick={() => setShowSearchModal(true)}
-              title={t('search_all_cards')}
-              aria-label={t('search_all_cards')}
-            >
-              <Search size={18} />
-            </button>
 
             <div className="lang-menu">
               <button className="lang-btn" onClick={() => { setLangMenuOpen(!langMenuOpen); setThemeMenuOpen(false); setAuthMenuOpen(false) }}>
@@ -1441,17 +1438,6 @@ localStorage.removeItem('session:v1')
            </div>
          </div>
        )}
-        {showSearchModal && (
-    <GlobalSearchModal
-      isOpen={showSearchModal}
-      onClose={() => setShowSearchModal(false)}
-      onSelectCard={(res) => {
-        setShowSearchModal(false);
-        navigate(`/editor/${res.folder_id}`);
-      }}
-    />
-        )}
-
         {showAddToFolderModal && selectedCard && (
     <AddToFolderModal
       card={selectedCard}

@@ -364,33 +364,10 @@
   box-shadow: 0 0 0 3px var(--accent-light);
 }
 
-.os-search-btn,
-.os-create-btn,
-.os-icon-btn {
+.os-create-btn {
   font-family: inherit;
   cursor: pointer;
   transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.15s ease, box-shadow 0.15s ease;
-}
-
-.os-search-btn {
-  flex: 0 0 auto;
-  padding: 0.42rem 0.75rem;
-  border: 1.5px solid var(--os-border);
-  border-radius: 8px;
-  background: var(--bg-surface);
-  color: var(--text-main);
-  font-size: 0.78rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.os-search-btn:hover {
-  border-color: var(--accent-color);
-  background: var(--bg-surface-hover);
-  color: var(--accent-color);
-}
-
-.os-create-btn {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -413,25 +390,6 @@
 
 .os-create-btn:active {
   transform: translateY(0);
-}
-
-.os-icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 34px;
-  height: 34px;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  background: var(--bg-surface);
-  color: var(--text-muted);
-}
-
-.os-icon-btn:hover {
-  border-color: var(--accent-color);
-  background: var(--bg-surface-hover);
-  color: var(--accent-color);
 }
 
 .os-toolbar .lang-btn {
