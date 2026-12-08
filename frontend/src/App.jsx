@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useSearchParams, Link } from 'react-router-dom'
-import { X, Folder, FolderOpen, FolderPlus, LayoutGrid, Palette, Globe, User, LogOut, LogIn, Settings, Trash2, ChevronLeft, ChevronRight, BookOpen, Plus, Bookmark, Heart } from 'lucide-react'
+import { X, Folder, FolderOpen, FolderPlus, LayoutGrid, Palette, Globe, User, Settings, Trash2, ChevronLeft, ChevronRight, BookOpen, Plus, Bookmark, Heart, Check } from 'lucide-react'
 import { ClerkProvider, useAuth, useClerk } from '@clerk/clerk-react'
 
 import AccountPage from './pages/AccountPage'
@@ -9,6 +9,7 @@ import ViewerPage from './pages/ViewerPage'
 import StudyPage from './pages/study/StudyPage'
 import LandingPage from './pages/LandingPage'
 import { AddToFolderModal } from './components/AddToFolderModal'
+import { AccountInfo } from './components/AccountInfo'
 import { CardPreview } from './components/CardPreview'
 import { useModal, Modal } from './components/Modal'
 import LoadingSpinner from './components/LoadingSpinner'
@@ -165,6 +166,11 @@ const THEME_KEYS = [
   'matcha', 'sunset', 'monochrome', 'ocean', 'cyberpunk', 'wabi-sabi',
   'eclipse', 'midnight', 'shadow', 'polar', 'amethyst', 'moss',
 ]
+
+const FOLDER_TABS = ['my-folders', 'global-folders']
+const CARD_TABS = ['global-cards']
+const UTILITY_TABS = ['theme', 'account']
+const ALL_TABS = [...FOLDER_TABS, ...CARD_TABS, ...UTILITY_TABS]
 
 const THEME_LABELS = {
   light: 'theme_sand',
@@ -392,9 +398,12 @@ function t(key) {
       open_folder: "開く",
       theme_label: "テーマ",
       account_label: "アカウント",
-      menu_login: "ログイン/登録",
-      menu_account_info: "アカウント情報",
-      menu_logout: "ログアウト",
+      settings_label: "設定",
+      theme_panel_title: "テーマ",
+      theme_panel_desc: "配色テーマを切り替えて、ウィンドウ全体の見た目を変えられます。",
+      theme_active_badge: "適用中",
+      account_panel_title: "アカウント",
+      account_panel_desc: "アカウント情報とサインイン状態を確認できます。",
       tab_my_folders: "マイドライブ",
       tab_global_folders: "公開フォルダ",
       search_placeholder: "フォルダーを検索...",
@@ -477,9 +486,12 @@ function t(key) {
       open_folder: "Open",
       theme_label: "Theme",
       account_label: "Account",
-      menu_login: "Login / Register",
-      menu_account_info: "Account Info",
-      menu_logout: "Logout",
+      settings_label: "Settings",
+      theme_panel_title: "Theme",
+      theme_panel_desc: "Switch the color theme to change the look of the whole window.",
+      theme_active_badge: "Active",
+      account_panel_title: "Account",
+      account_panel_desc: "Check your account information and sign-in status.",
       tab_my_folders: "My Drive",
       tab_global_folders: "Public Folders",
       search_placeholder: "Search folders...",
@@ -582,7 +594,7 @@ export default function App({ clerkAvailable }) {
     <Routes>
       <Route path="/" element={clerkAvailable ? <ClerkLandingPage /> : JSON.parse(localStorage.getItem('session:v1') || '{}').token ? <Navigate to="/home" replace /> : <LandingPage clerkAvailable={false} onDevLogin={devLogin} />} />
       <Route path="/home" element={clerkAvailable ? <ClerkHomePage /> : <HomePage clerkAvailable={false} devLogin={devLogin} />} />
-      <Route path="/account" element={<AccountPage />} />
+      <Route path="/account" element={<AccountPage clerkAvailable={clerkAvailable} />} />
       <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
       <Route path="/terms-of-service" element={<TermsOfServicePage />} />
       <Route path="/editor/:folderId" element={<EditorPage />} />
@@ -626,7 +638,7 @@ function HomePage({ clerkAvailable, clerkLoaded: clerkLoadedProp, devLogin, isSi
   })
   const [activeTab, setActiveTab] = useState(() => {
     const tab = searchParams.get('tab')
-    return tab === 'global-folders' || tab === 'global-cards' ? tab : 'my-folders'
+    return ALL_TABS.includes(tab) ? tab : 'my-folders'
   })
   const [folders, setFolders] = useState([])
   const [globalCards, setGlobalCards] = useState([])
@@ -636,7 +648,7 @@ function HomePage({ clerkAvailable, clerkLoaded: clerkLoadedProp, devLogin, isSi
 
   useEffect(() => {
     const tab = searchParams.get('tab')
-    if (tab === 'global-folders' || tab === 'global-cards') {
+    if (ALL_TABS.includes(tab)) {
       requestAnimationFrame(() => {
         setActiveTab(tab)
         setPage(1)
@@ -653,9 +665,7 @@ function HomePage({ clerkAvailable, clerkLoaded: clerkLoadedProp, devLogin, isSi
   }, [searchInput])
   const [folderTotalPages, setFolderTotalPages] = useState(1)
   const [cardTotalPages, setCardTotalPages] = useState(1)
-  const [themeMenuOpen, setThemeMenuOpen] = useState(false)
   const [langMenuOpen, setLangMenuOpen] = useState(false)
-  const [authMenuOpen, setAuthMenuOpen] = useState(false)
   const [theme, setTheme] = useState(() => localStorage.getItem('app-theme') || 'light')
   const [lang, setLang] = useState(() => localStorage.getItem('app-lang') || 'ja')
   const [showSettingsModal, setShowSettingsModal] = useState(false)
@@ -683,7 +693,7 @@ const loadFolders = useCallback(async () => {
     if (userLoading) return
     if (foldersLoadingRef.current) return
     if (Date.now() < foldersRetryAfterRef.current) return
-    if (activeTab === 'global-cards') return
+    if (!FOLDER_TABS.includes(activeTab)) return
     const gen = ++foldersRequestGenRef.current
     foldersLoadingRef.current = true
     setFoldersLoading(true)
@@ -820,7 +830,7 @@ const loadGlobalCards = useCallback(async (pageOverride) => {
   }, [page, searchQuery])
 
   useEffect(() => {
-    if (activeTab === 'global-cards') requestAnimationFrame(() => loadGlobalCards())
+    if (CARD_TABS.includes(activeTab)) requestAnimationFrame(() => loadGlobalCards())
   }, [activeTab, loadGlobalCards])
 
   const exchangeClerkToken = useCallback(async () => {
@@ -907,7 +917,7 @@ localStorage.removeItem('session:v1')
   }, [isSignedIn, exchangeClerkToken])
 
   useEffect(() => {
-    if (activeTab !== 'global-cards' && !userLoading) requestAnimationFrame(() => loadFolders())
+    if (FOLDER_TABS.includes(activeTab) && !userLoading) requestAnimationFrame(() => loadFolders())
   }, [loadFolders, userLoading, activeTab])
 
   useEffect(() => {
@@ -952,9 +962,18 @@ localStorage.removeItem('session:v1')
   setFolders([])
   setGlobalCards([])
   setActiveTab('my-folders')
-  setAuthMenuOpen(false)
     if (clerkAvailable && typeof clerk.signOut === 'function') {
       clerk.signOut({ redirectUrl: window.location.origin + '/home' })
+    }
+  }
+
+  const handleAccountLogin = () => {
+    if (clerkAvailable && clerkLoaded && !isSignedIn && typeof clerk.openSignIn === 'function') {
+      clerk.openSignIn()
+    } else if (isSignedIn) {
+      exchangeClerkToken()
+    } else if (!clerkAvailable) {
+      handleDevLogin()
     }
   }
 
@@ -985,7 +1004,6 @@ localStorage.removeItem('session:v1')
     localStorage.setItem('app-theme', newTheme)
     document.documentElement.setAttribute('data-theme', newTheme)
     window.dispatchEvent(new CustomEvent('theme-changed', { detail: { theme: newTheme } }))
-    setThemeMenuOpen(false)
   }
 
   const selectLanguage = (newLang) => {
@@ -1076,6 +1094,8 @@ localStorage.removeItem('session:v1')
   }
 
   const isCardTab = activeTab === 'global-cards'
+  const isFolderTab = activeTab === 'my-folders' || activeTab === 'global-folders'
+  const isUtilityTab = activeTab === 'theme' || activeTab === 'account'
   const totalPages = isCardTab ? cardTotalPages : folderTotalPages
   const isLoading = isCardTab ? globalCardsLoading : foldersLoading
   const navTabs = [
@@ -1083,12 +1103,14 @@ localStorage.removeItem('session:v1')
     { key: 'global-folders', label: t('tab_global_folders'), icon: <FolderOpen size={16} aria-hidden="true" /> },
     { key: 'global-cards', label: t('tab_global_cards'), icon: <LayoutGrid size={16} aria-hidden="true" /> },
   ]
+  const utilityTabs = [
+    { key: 'theme', label: t('theme_label'), icon: <Palette size={16} aria-hidden="true" /> },
+    { key: 'account', label: t('account_label'), icon: <User size={16} aria-hidden="true" /> },
+  ]
 
   const handleTabSelect = (tabKey) => {
     if (tabKey === activeTab) return
-    setThemeMenuOpen(false)
     setLangMenuOpen(false)
-    setAuthMenuOpen(false)
     setActiveTab(tabKey)
     setPage(1)
     if (tabKey === 'global-cards') {
@@ -1097,7 +1119,7 @@ localStorage.removeItem('session:v1')
       globalCardsLoadingRef.current = false
       globalCardsRequestGenRef.current++
       loadGlobalCards(1)
-    } else {
+    } else if (tabKey === 'my-folders' || tabKey === 'global-folders') {
       setFolders([])
       setFoldersLoading(true)
       foldersLoadingRef.current = false
@@ -1146,60 +1168,22 @@ localStorage.removeItem('session:v1')
           ))}
         </div>
 
-        <div className="os-tabgroup os-tabgroup-utility">
-          <div className="theme-menu">
+        <div className="os-tabgroup os-tabgroup-utility" role="tablist" aria-label={t('settings_label')}>
+          {utilityTabs.map(({ key, label, icon }) => (
             <button
+              key={key}
+              id={`os-tab-${key}`}
               type="button"
+              role="tab"
+              aria-selected={activeTab === key}
+              aria-controls="home-panel"
               className="os-tab os-utility-tab"
-              aria-haspopup="true"
-              aria-expanded={themeMenuOpen}
-              aria-label={t('theme_label')}
-              onClick={() => { setThemeMenuOpen(!themeMenuOpen); setLangMenuOpen(false); setAuthMenuOpen(false) }}
+              onClick={() => handleTabSelect(key)}
             >
-              <Palette size={16} />
-              <span>{t('theme_label')}</span>
+              {icon}
+              <span>{label}</span>
             </button>
-            {themeMenuOpen && (
-              <div className="theme-dropdown">
-                {THEME_KEYS.map((themeKey) => (
-                  <button key={themeKey} className={`theme-option ${theme === themeKey ? 'active' : ''}`} onClick={() => selectTheme(themeKey)}>
-                    <span className="theme-dots"><span style={{background: THEME_SWATCHES[themeKey][0]}}></span><span style={{background: THEME_SWATCHES[themeKey][1]}}></span><span style={{background: THEME_SWATCHES[themeKey][2]}}></span></span>
-                    <span>{t(THEME_LABELS[themeKey])}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="account-menu">
-            <button
-              type="button"
-              className="os-tab os-utility-tab"
-              aria-haspopup="true"
-              aria-expanded={authMenuOpen}
-              aria-label={t('account_label')}
-              onClick={() => { setAuthMenuOpen(!authMenuOpen); setThemeMenuOpen(false); setLangMenuOpen(false) }}
-            >
-              {clerk?.user?.hasImage ? <img src={clerk.user.imageUrl} alt="" className="profile-avatar" /> : <User size={16} />}
-              <span>{t('account_label')}</span>
-            </button>
-            {authMenuOpen && (
-              <div className="dropdown">
-                {!user ? (
-                  <button className="dropdown-item" onClick={() => { if (clerkAvailable && clerkLoaded && !isSignedIn && typeof clerk.openSignIn === 'function') { clerk.openSignIn() } else if (isSignedIn) { exchangeClerkToken() } else if (!clerkAvailable) { handleDevLogin() }; setAuthMenuOpen(false) }}>
-                    <LogIn size={18} /> {(!clerkAvailable || !isSignedIn) ? t('menu_login') : t('guest_login_btn')}
-                  </button>
-                ) : (
-                  <>
-                    <div className="menu-header"><span style={{fontWeight:'bold'}}>{user.username}</span></div>
-                    <a href="/account" className="dropdown-item"><User size={18} /> {t('menu_account_info')}</a>
-                    <div className="dropdown-divider"></div>
-                    <button className="dropdown-item logout-btn" onClick={handleLogout}><LogOut size={18} /> {t('menu_logout')}</button>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
+          ))}
         </div>
       </div>
 
@@ -1208,24 +1192,26 @@ localStorage.removeItem('session:v1')
           <h1 className="os-brand">Cards<span>App</span></h1>
 
           <div className="os-toolbar">
-            <form className="os-search" onSubmit={handleSearchSubmit}>
-              <input
-                type="search"
-                aria-label={isCardTab ? t('search_placeholder_cards') : t('search_placeholder')}
-                placeholder={isCardTab ? t('search_placeholder_cards') : t('search_placeholder')}
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-              />
-            </form>
+            {!isUtilityTab && (
+              <form className="os-search" onSubmit={handleSearchSubmit}>
+                <input
+                  type="search"
+                  aria-label={isCardTab ? t('search_placeholder_cards') : t('search_placeholder')}
+                  placeholder={isCardTab ? t('search_placeholder_cards') : t('search_placeholder')}
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                />
+              </form>
+            )}
 
-            {user && (
+            {user && !isUtilityTab && (
               <button className="os-create-btn" type="button" onClick={createNewFolder}>
                 <FolderPlus size={17} /> <span>{t('btn_create_folder')}</span>
               </button>
             )}
 
             <div className="lang-menu">
-              <button className="lang-btn" onClick={() => { setLangMenuOpen(!langMenuOpen); setThemeMenuOpen(false); setAuthMenuOpen(false) }}>
+              <button className="lang-btn" onClick={() => { setLangMenuOpen(!langMenuOpen) }}>
                 <Globe size={15} />
                 <span>{lang.toUpperCase()}</span>
               </button>
@@ -1241,6 +1227,61 @@ localStorage.removeItem('session:v1')
 
       <div className="os-window-body">
 
+{activeTab === 'theme' && (
+  <div className="os-panel">
+    <div className="os-panel-head">
+      <h2 className="os-panel-title">{t('theme_panel_title')}</h2>
+      <p className="os-panel-desc">{t('theme_panel_desc')}</p>
+    </div>
+
+    <div className="os-theme-grid">
+      {THEME_KEYS.map((themeKey) => {
+        const isActiveTheme = theme === themeKey
+        return (
+          <button
+            key={themeKey}
+            type="button"
+            className={`os-theme-card ${isActiveTheme ? 'active' : ''}`}
+            aria-pressed={isActiveTheme}
+            onClick={() => selectTheme(themeKey)}
+          >
+            <span className="os-theme-swatches" aria-hidden="true">
+              {THEME_SWATCHES[themeKey].map((color) => (
+                <span key={color} style={{ background: color }}></span>
+              ))}
+            </span>
+            <span className="os-theme-name">{t(THEME_LABELS[themeKey])}</span>
+            {isActiveTheme && (
+              <span className="os-theme-active">
+                <Check size={13} /> {t('theme_active_badge')}
+              </span>
+            )}
+          </button>
+        )
+      })}
+    </div>
+  </div>
+)}
+
+{activeTab === 'account' && (
+  <div className="os-panel">
+    <div className="os-panel-head">
+      <h2 className="os-panel-title">{t('account_panel_title')}</h2>
+      <p className="os-panel-desc">{t('account_panel_desc')}</p>
+    </div>
+
+    <AccountInfo
+      clerkAvailable={clerkAvailable}
+      clerkLoaded={clerkLoaded}
+      signedIn={isSignedIn}
+      user={user}
+      lang={lang}
+      onLogin={handleAccountLogin}
+      onLogout={handleLogout}
+    />
+  </div>
+)}
+
 {activeTab === 'my-folders' && foldersLoading && folders.length === 0 && (
   <LoadingSpinner text={t('loading_folders')} />
 )}
@@ -1248,7 +1289,7 @@ localStorage.removeItem('session:v1')
 {activeTab === 'my-folders' && !foldersLoading && !user && (
   <div className="os-empty">
     <p>{t('guest_message')}</p>
-    <button className="primary-btn" onClick={() => { if (clerkAvailable && clerkLoaded && !isSignedIn && typeof clerk.openSignIn === 'function') { clerk.openSignIn() } else if (isSignedIn) { exchangeClerkToken() } else if (!clerkAvailable) { handleDevLogin() } }}>{t('guest_login_btn')}</button>
+    <button className="primary-btn" onClick={handleAccountLogin}>{t('guest_login_btn')}</button>
   </div>
 )}
 
@@ -1374,7 +1415,7 @@ localStorage.removeItem('session:v1')
   </div>
 )}
 
-        {totalPages > 1 && (
+        {((isFolderTab && folderTotalPages > 1) || (isCardTab && cardTotalPages > 1)) && (
           <div className="os-pagination">
             <button
               type="button"
