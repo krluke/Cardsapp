@@ -26,10 +26,15 @@ export function CardPreview({ html }) {
   return (
     <div ref={containerRef} className="global-card-scaled">
       <div
-        className="global-card-content"
-        style={{ transform: `scale(${scale})` }}
-          dangerouslySetInnerHTML={{ __html: sanitizeHtmlForDisplay(html) || '<p>Empty</p>' }}
-      />
+        className="global-card-scale-wrap"
+        style={{ width: 600 * scale, height: 400 * scale }}
+      >
+        <div
+          className="global-card-content"
+          style={{ transform: `scale(${scale})` }}
+            dangerouslySetInnerHTML={{ __html: sanitizeHtmlForDisplay(html) || '<p>Empty</p>' }}
+        />
+      </div>
     </div>
   );
 }

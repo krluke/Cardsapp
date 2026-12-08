@@ -1,0 +1,21 @@
+# Copy to terraform.tfvars (gitignored) and fill in the Clerk values.
+# Alternatively export TF_VAR_clerk_secret_key / TF_VAR_clerk_publishable_key.
+
+clerk_secret_key      = "sk_test_replace_me"
+clerk_publishable_key = "pk_test_replace_me"
+clerk_issuer          = "https://dear-boar-32.clerk.accounts.dev"
+
+# Required for Clerk sign-in from another device; add your LAN IP/hostname.
+allowed_hosts = "localhost,127.0.0.1"
+
+# docker-compose.yml publishes the frontend on 8080.
+app_port = 8080
+
+# Set false to start existing images without rebuilding.
+build_images = true
+
+# Change to any new value to force `docker compose up` on the next apply.
+redeploy_token = ""
+
+# Keep the MariaDB data when running `tofu destroy`.
+purge_data_on_destroy = false

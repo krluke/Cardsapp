@@ -1,15 +1,28 @@
-import { useEffect } from 'react'
-import { UserProfile } from '@clerk/clerk-react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
+import { AccountInfo, ClerkAccountInfo } from '../components/AccountInfo'
 import './AccountPage.css'
 
-export default function AccountPage() {
+export default function AccountPage({ clerkAvailable = false }) {
   const navigate = useNavigate()
+  const [user, setUser] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('session:v1') || '{}').user || null
+    } catch {
+      return null
+    }
+  })
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', localStorage.getItem('app-theme') || 'light')
   }, [])
+
+  const handleLogout = () => {
+    localStorage.removeItem('session:v1')
+    setUser(null)
+    navigate('/home')
+  }
 
   return (
     <div className="account-page">
@@ -19,7 +32,11 @@ export default function AccountPage() {
         </button>
       </header>
       <main className="account-main">
-        <UserProfile />
+        {clerkAvailable ? (
+          <ClerkAccountInfo user={user} onLogin={() => navigate('/')} onLogout={handleLogout} />
+        ) : (
+          <AccountInfo user={user} onLogin={() => navigate('/')} onLogout={handleLogout} />
+        )}
       </main>
     </div>
   )
