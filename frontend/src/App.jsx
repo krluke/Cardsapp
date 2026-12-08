@@ -392,6 +392,7 @@ function t(key) {
       badge_public: "公開中",
       open_folder: "開く",
       theme_label: "テーマ",
+      account_label: "アカウント",
       search_all_cards: "すべてのカードを検索",
       menu_login: "ログイン/登録",
       menu_account_info: "アカウント情報",
@@ -478,6 +479,7 @@ function t(key) {
       badge_public: "Public",
       open_folder: "Open",
       theme_label: "Theme",
+      account_label: "Account",
       search_all_cards: "Search all cards",
       menu_login: "Login / Register",
       menu_account_info: "Account Info",
@@ -1082,6 +1084,9 @@ localStorage.removeItem('session:v1')
 
   const handleTabSelect = (tabKey) => {
     if (tabKey === activeTab) return
+    setThemeMenuOpen(false)
+    setLangMenuOpen(false)
+    setAuthMenuOpen(false)
     setActiveTab(tabKey)
     setPage(1)
     if (tabKey === 'global-cards') {
@@ -1114,22 +1119,80 @@ localStorage.removeItem('session:v1')
 
   return (
     <div className="os-shell">
-      <div className="os-tabbar" role="tablist" aria-label="CardsApp">
-        {navTabs.map(({ key, label, icon }) => (
-          <button
-            key={key}
-            id={`os-tab-${key}`}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === key}
-            aria-controls="home-panel"
-            className="os-tab"
-            onClick={() => handleTabSelect(key)}
-          >
-            {icon}
-            <span>{label}</span>
-          </button>
-        ))}
+      <div className="os-tabbar">
+        <div className="os-tabgroup os-tabgroup-content" role="tablist" aria-label="CardsApp">
+          {navTabs.map(({ key, label, icon }) => (
+            <button
+              key={key}
+              id={`os-tab-${key}`}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === key}
+              aria-controls="home-panel"
+              className="os-tab"
+              onClick={() => handleTabSelect(key)}
+            >
+              {icon}
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="os-tabgroup os-tabgroup-utility">
+          <div className="theme-menu">
+            <button
+              type="button"
+              className="os-tab os-utility-tab"
+              aria-haspopup="true"
+              aria-expanded={themeMenuOpen}
+              aria-label={t('theme_label')}
+              onClick={() => { setThemeMenuOpen(!themeMenuOpen); setLangMenuOpen(false); setAuthMenuOpen(false) }}
+            >
+              <Palette size={16} />
+              <span>{t('theme_label')}</span>
+            </button>
+            {themeMenuOpen && (
+              <div className="theme-dropdown">
+                {THEME_KEYS.map((themeKey) => (
+                  <button key={themeKey} className={`theme-option ${theme === themeKey ? 'active' : ''}`} onClick={() => selectTheme(themeKey)}>
+                    <span className="theme-dots"><span style={{background: THEME_SWATCHES[themeKey][0]}}></span><span style={{background: THEME_SWATCHES[themeKey][1]}}></span><span style={{background: THEME_SWATCHES[themeKey][2]}}></span></span>
+                    <span>{t(THEME_LABELS[themeKey])}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="account-menu">
+            <button
+              type="button"
+              className="os-tab os-utility-tab"
+              aria-haspopup="true"
+              aria-expanded={authMenuOpen}
+              aria-label={t('account_label')}
+              onClick={() => { setAuthMenuOpen(!authMenuOpen); setThemeMenuOpen(false); setLangMenuOpen(false) }}
+            >
+              {clerk?.user?.hasImage ? <img src={clerk.user.imageUrl} alt="" className="profile-avatar" /> : <User size={16} />}
+              <span>{t('account_label')}</span>
+            </button>
+            {authMenuOpen && (
+              <div className="dropdown">
+                {!user ? (
+                  <button className="dropdown-item" onClick={() => { if (clerkAvailable && clerkLoaded && !isSignedIn && typeof clerk.openSignIn === 'function') { clerk.openSignIn() } else if (isSignedIn) { exchangeClerkToken() } else if (!clerkAvailable) { handleDevLogin() }; setAuthMenuOpen(false) }}>
+                    <LogIn size={18} /> {(!clerkAvailable || !isSignedIn) ? t('menu_login') : t('guest_login_btn')}
+                  </button>
+                ) : (
+                  <>
+                    <div className="menu-header"><span style={{fontWeight:'bold'}}>{user.username}</span></div>
+                    <a href="/account" className="dropdown-item"><User size={18} /> {t('menu_account_info')}</a>
+                    <div className="dropdown-divider"></div>
+                    <button className="dropdown-item logout-btn" onClick={handleLogout}><LogOut size={18} /> {t('menu_logout')}</button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       <section id="home-panel" className="os-window" role="tabpanel" aria-labelledby={`os-tab-${activeTab}`}>
@@ -1164,58 +1227,20 @@ localStorage.removeItem('session:v1')
               <Search size={18} />
             </button>
 
-            <div className="theme-menu">
-              <button className="theme-btn" onClick={() => { setThemeMenuOpen(!themeMenuOpen); setLangMenuOpen(false); setAuthMenuOpen(false) }} aria-label={t('theme_label')}>
-                <Palette size={15} />
+            <div className="lang-menu">
+              <button className="lang-btn" onClick={() => { setLangMenuOpen(!langMenuOpen); setThemeMenuOpen(false); setAuthMenuOpen(false) }}>
+                <Globe size={15} />
+                <span>{lang.toUpperCase()}</span>
               </button>
-              {themeMenuOpen && (
-                <div className="theme-dropdown">
-                  {THEME_KEYS.map((themeKey) => (
-                    <button key={themeKey} className={`theme-option ${theme === themeKey ? 'active' : ''}`} onClick={() => selectTheme(themeKey)}>
-                      <span className="theme-dots"><span style={{background: THEME_SWATCHES[themeKey][0]}}></span><span style={{background: THEME_SWATCHES[themeKey][1]}}></span><span style={{background: THEME_SWATCHES[themeKey][2]}}></span></span>
-                      <span>{t(THEME_LABELS[themeKey])}</span>
-                    </button>
-                  ))}
+              {langMenuOpen && (
+                <div className="lang-dropdown">
+                  <button className={`lang-option ${lang === 'ja' ? 'active' : ''}`} onClick={() => selectLanguage('ja')}>🇯🇵 日本語</button>
+                  <button className={`lang-option ${lang === 'en' ? 'active' : ''}`} onClick={() => selectLanguage('en')}>🇺🇸 English</button>
                 </div>
               )}
             </div>
-
-          <div className="lang-menu">
-            <button className="lang-btn" onClick={() => { setLangMenuOpen(!langMenuOpen); setThemeMenuOpen(false); setAuthMenuOpen(false) }}>
-              <Globe size={15} />
-              <span>{lang.toUpperCase()}</span>
-            </button>
-            {langMenuOpen && (
-              <div className="lang-dropdown">
-                <button className={`lang-option ${lang === 'ja' ? 'active' : ''}`} onClick={() => selectLanguage('ja')}>🇯🇵 日本語</button>
-                <button className={`lang-option ${lang === 'en' ? 'active' : ''}`} onClick={() => selectLanguage('en')}>🇺🇸 English</button>
-              </div>
-            )}
           </div>
-
-        <div className="account-menu">
-<button className="icon-btn shadow-btn" onClick={() => { setAuthMenuOpen(!authMenuOpen); setThemeMenuOpen(false); setLangMenuOpen(false) }}>
-            {clerk?.user?.hasImage ? <img src={clerk.user.imageUrl} alt="Profile" className="profile-avatar" /> : <User size={20} />}
-          </button>
-            {authMenuOpen && (
-              <div className="dropdown">
-                {!user ? (
-          <button className="dropdown-item" onClick={() => { if (clerkAvailable && clerkLoaded && !isSignedIn && typeof clerk.openSignIn === 'function') { clerk.openSignIn() } else if (isSignedIn) { exchangeClerkToken() } else if (!clerkAvailable) { handleDevLogin() }; setAuthMenuOpen(false) }}>
-            <LogIn size={18} /> {(!clerkAvailable || !isSignedIn) ? t('menu_login') : t('guest_login_btn')}
-                  </button>
-                ) : (
-        <>
-          <div className="menu-header"><span style={{fontWeight:'bold'}}>{user.username}</span></div>
-          <a href="/account" className="dropdown-item"><User size={18} /> {t('menu_account_info')}</a>
-          <div className="dropdown-divider"></div>
-          <button className="dropdown-item logout-btn" onClick={handleLogout}><LogOut size={18} /> {t('menu_logout')}</button>
-        </>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      </header>
+        </header>
 
       <div className="os-window-body">
 

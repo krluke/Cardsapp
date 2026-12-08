@@ -209,14 +209,29 @@
   flex-shrink: 0;
   display: flex;
   align-items: flex-end;
-  gap: 0.4rem;
+  justify-content: space-between;
+  gap: 0.5rem;
   padding: 0.5rem 0.5rem 0;
+}
+
+.os-tabgroup {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.4rem;
+}
+
+.os-tabgroup-content {
+  min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
 }
 
-.os-tabbar::-webkit-scrollbar {
+.os-tabgroup-content::-webkit-scrollbar {
   display: none;
+}
+
+.os-tabgroup-utility {
+  flex-shrink: 0;
 }
 
 .os-tab {
@@ -253,6 +268,21 @@
 .os-tab:focus-visible {
   outline: 2px solid var(--accent-color);
   outline-offset: 2px;
+}
+
+.os-utility-tab {
+  font-weight: 500;
+}
+
+.os-utility-tab .profile-avatar {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+}
+
+.os-tabgroup-utility .theme-dropdown,
+.os-tabgroup-utility .dropdown {
+  top: calc(100% + 6px);
 }
 
 .os-window {
@@ -404,25 +434,12 @@
   color: var(--accent-color);
 }
 
-.os-toolbar .theme-btn,
 .os-toolbar .lang-btn {
   height: 34px;
   padding: 0 0.65rem;
   border-radius: 8px;
   box-shadow: none;
   font-size: 12px;
-}
-
-.os-toolbar .account-menu .icon-btn {
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border-radius: 8px;
-}
-
-.os-toolbar .profile-avatar {
-  width: 32px;
-  height: 32px;
 }
 
 .os-window-body {
@@ -708,6 +725,14 @@
 
   .os-search input {
     width: auto;
+  }
+
+  .os-utility-tab span {
+    display: none;
+  }
+
+  .os-utility-tab {
+    padding-inline: 0.7rem;
   }
 }
 
