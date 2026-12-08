@@ -40,3 +40,14 @@ Thumbs.db
 backup_all.sql
 # Node.js dependencies
 node_modules/
+
+# OpenTofu local test deployment (infra/tofu)
+infra/tofu/.terraform/
+infra/tofu/.generated/
+infra/tofu/*.tfstate
+infra/tofu/*.tfstate.*
+infra/tofu/*.tfvars
+.env.bak.*
+
+# デザイン検討用のローカルメモ（リポジトリには含めない）
+frontend/cardsapp_design.html
