@@ -130,6 +130,29 @@ function editorReducer(state, action) {
     case 'SET_CARDS':
       return { ...state, cards: action.payload, loading: false, history: [], historyIndex: -1 };
 
+    case 'SYNC_CARD_IDS': {
+      const idByUid = new Map(
+        (action.payload || [])
+          .filter(entry => entry && entry.uid && entry.id != null)
+          .map(entry => [entry.uid, entry.id])
+      );
+      if (idByUid.size === 0) return state;
+
+      let changed = false;
+      const syncIds = (cards) => cards.map(card => {
+        const nextId = idByUid.get(card.uid);
+        if (nextId !== undefined && card.id !== nextId) {
+          changed = true;
+          return { ...card, id: nextId };
+        }
+        return card;
+      });
+
+      const cards = syncIds(state.cards);
+      if (!changed) return state;
+      return { ...state, cards, history: state.history.map(syncIds) };
+    }
+
     case 'SET_CURRENT_INDEX':
       return { ...state, currentIndex: action.payload, selectedElement: null };
     case 'SET_FLIPPED':
@@ -276,7 +299,7 @@ function editorReducer(state, action) {
     }
     case 'ADD_CARD': {
       const stateWithHistory = pushHistory(state);
-      const newCard = { front: [], back: [], frontBg: '', backBg: '' };
+      const newCard = { front: [], back: [], frontBg: '', backBg: '', uid: makeCardUid() };
       return {
         ...stateWithHistory,
         cards: [...stateWithHistory.cards, newCard],
@@ -299,14 +322,28 @@ function editorReducer(state, action) {
       const stateWithHistory = pushHistory(state);
       const { templateKey } = action.payload;
       const template = TEMPLATES[templateKey];
+      const previous = stateWithHistory.cards[stateWithHistory.currentIndex];
       const newCards = [...stateWithHistory.cards];
-      newCards[stateWithHistory.currentIndex] = { ...template, frontBg: '', backBg: '' };
+      // Keep the backend ID, local UID and tags; only the content is replaced.
+      newCards[stateWithHistory.currentIndex] = {
+        ...template,
+        frontBg: '',
+        backBg: '',
+        id: previous?.id,
+        uid: previous?.uid || makeCardUid(),
+        tags: previous?.tags || ''
+      };
       return { ...stateWithHistory, cards: newCards, showTemplateMenu: false, selectedElement: null };
     }
     case 'DUPLICATE_CARD': {
       const stateWithHistory = pushHistory(state);
       const currentCard = stateWithHistory.cards[stateWithHistory.currentIndex];
-      const newCard = JSON.parse(JSON.stringify(currentCard));
+      // A duplicate is a new database row: drop the ID and assign a new UID.
+      const newCard = {
+        ...JSON.parse(JSON.stringify(currentCard)),
+        id: undefined,
+        uid: makeCardUid()
+      };
       const newCards = [...stateWithHistory.cards];
       newCards.splice(stateWithHistory.currentIndex + 1, 0, newCard);
       return { ...stateWithHistory, cards: newCards, currentIndex: stateWithHistory.currentIndex + 1, selectedElement: null };
@@ -328,8 +365,11 @@ default:
   }
 }
 
+let cardUidSequence = 0;
+const makeCardUid = () => `card-${Date.now()}-${cardUidSequence++}`;
+
 const initialState = {
-  cards: [{ front: [], back: [], frontBg: '', backBg: '' }],
+  cards: [{ front: [], back: [], frontBg: '', backBg: '', uid: makeCardUid() }],
   history: [],
   historyIndex: -1,
   currentIndex: 0,
@@ -543,6 +583,8 @@ export default function EditorPage() {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) {
         const parsedCards = data.map(card => ({
+          id: card.id,
+          uid: makeCardUid(),
           front: parseElements(card.front),
           back: parseElements(card.back),
           frontBg: card.frontBg || '',
@@ -570,20 +612,29 @@ export default function EditorPage() {
     savingRef.current = true
     dispatch({ type: 'SET_SAVING', payload: true });
     try {
-      const serializedCards = state.cards.map(card => ({
-        front: serializeElements(card.front),
-        back: serializeElements(card.back),
-        frontBg: card.frontBg,
-        backBg: card.backBg,
-        tags: card.tags || ''
-      }));
-      await apiFetch('/cards/save', {
+      const serializedCards = state.cards.map(card => {
+        const payload = {
+          front: serializeElements(card.front),
+          back: serializeElements(card.back),
+          frontBg: card.frontBg,
+          backBg: card.backBg,
+          tags: card.tags || '',
+          uid: card.uid
+        };
+        if (card.id != null) payload.id = card.id;
+        return payload;
+      });
+      const res = await apiFetch('/cards/save', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ folderId: parseInt(folderId), cards: serializedCards }),
       });
+      const saved = await res.json();
+      if (Array.isArray(saved.cards)) {
+        dispatch({ type: 'SYNC_CARD_IDS', payload: saved.cards });
+      }
     } catch (e) {
       console.error('Save error:', e);
       if (e instanceof ApiError && e.status === 429) {
