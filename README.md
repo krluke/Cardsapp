@@ -134,12 +134,13 @@ npm run lint    # ESLint
 - **Authentication:** Clerk OAuth + custom JWT, sign-up/login with email or username
 - **Flashcard Editor:** WYSIWYG canvas-based card creation with templates (blank, title/subtitle, QA, cloze), image upload
 - **Folder System:** Public/private folders with like/favorite functionality, global browse
-- **Spaced Repetition (SRS):** SM-2 algorithm for optimized review scheduling
+- **Spaced Repetition (SRS):** SM-2 algorithm for optimized review scheduling. Editing a card never resets its review history.
 - **Search:** Global search across public folders and cards
 - **Import/Export:** Export/import folders as JSON
 - **i18n:** Japanese and English, switchable from UI
-- **Themes:** Sand & Cream, Dark Mode, Blue
+- **Themes:** 20 built-in themes (Sand & Cream, Dark, Blue, Sakura, Forest, Autumn, Nord, Lavender, Matcha, Sunset, Monochrome, Ocean, Cyberpunk, Wabi-Sabi, Eclipse, Midnight, Shadow, Polar, Amethyst, Moss)
 - **Responsive UI:** Clean, intuitive React-based design
+- **Health check:** `GET /api/health` for the deploy pipeline
 - **CI/CD:** Auto-lint, test, and deploy on push to main
 
 ## Roadmap

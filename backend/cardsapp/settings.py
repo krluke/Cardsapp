@@ -5,10 +5,17 @@ import sys
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(BASE_DIR))
 
+# Test runners (manage.py test / pytest), Docker build commands and the
+# container itself may run without production secrets.  Keep production strict.
+_TESTING = any(arg == "test" or "pytest" in arg for arg in sys.argv)
+_BUILD_OR_TEST = _TESTING or os.environ.get("RUNNING_IN_DOCKER") == "1"
+_BUILD_COMMANDS = {"collectstatic", "makemigrations", "migrate", "help", "--help"}
+if _BUILD_COMMANDS.intersection(sys.argv):
+    _BUILD_OR_TEST = True
+
 SECRET_KEY = os.environ.get("SECRET_KEY")
 if not SECRET_KEY:
-    _build_commands = {"collectstatic", "makemigrations", "migrate", "help", "--help"}
-    if _build_commands.intersection(sys.argv):
+    if _BUILD_OR_TEST:
         SECRET_KEY = "django-insecure-dev-key-for-build-time-only"
     else:
         raise ValueError("SECRET_KEY environment variable must be set in production")
@@ -17,7 +24,7 @@ DEBUG = False
 
 JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY")
 if not JWT_SECRET_KEY:
-    if "test" in sys.argv:
+    if _BUILD_OR_TEST:
         JWT_SECRET_KEY = SECRET_KEY
     else:
         raise ValueError("JWT_SECRET_KEY environment variable must be set in production")
@@ -25,7 +32,10 @@ if not JWT_SECRET_KEY:
 
 ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "").split(",")
 if not ALLOWED_HOSTS or ALLOWED_HOSTS == [""]:
-    raise ValueError("ALLOWED_HOSTS environment variable must be set in production")
+    if _BUILD_OR_TEST:
+        ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver"]
+    else:
+        raise ValueError("ALLOWED_HOSTS environment variable must be set in production")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -102,8 +112,8 @@ except Exception:
         }
     }
 
-# Use SQLite for tests if MySQL client not available
-if "test" in sys.argv:
+# Use a disposable SQLite file for tests, regardless of the MySQL client.
+if _TESTING:
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",

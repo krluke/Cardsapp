@@ -40,6 +40,18 @@ def dictfetchone(cursor):
     return dict(zip(columns, row))
 
 
+def health(request):
+    """Lightweight liveness/readiness probe used by the deploy pipeline."""
+    try:
+        with connection.cursor() as c:
+            c.execute("SELECT 1")
+            c.fetchone()
+        return JsonResponse({"status": "ok"})
+    except Exception as e:
+        logger.error(f"health check error: {e}")
+        return JsonResponse({"status": "error"}, status=503)
+
+
 def sanitize_html(html):
     allowed_tags = [
         "span",
@@ -516,15 +528,23 @@ def delete_folder(request):
     if not folder_id:
         return JsonResponse({"message": "フォルダIDが必要です"}, status=400)
 
-    with connection.cursor() as c:
-        c.execute("SELECT user_email FROM folders WHERE id = %s", (folder_id,))
-        folder = dictfetchone(c)
-        if not folder or folder["user_email"] != user_email:
-            return JsonResponse(
-                {"message": "このフォルダへのアクセス権限がありません"}, status=403
-            )
+    with transaction.atomic():
+        with connection.cursor() as c:
+            c.execute("SELECT user_email FROM folders WHERE id = %s", (folder_id,))
+            folder = dictfetchone(c)
+            if not folder or folder["user_email"] != user_email:
+                return JsonResponse(
+                    {"message": "このフォルダへのアクセス権限がありません"}, status=403
+                )
 
-        c.execute("DELETE FROM folders WHERE id = %s", (folder_id,))
+            # Delete children explicitly so the endpoint stays safe even when the
+            # database was created without foreign-key constraints (legacy DBs).
+            c.execute("DELETE FROM cards WHERE folder_id = %s", (folder_id,))
+            c.execute("DELETE FROM folder_likes WHERE folder_id = %s", (folder_id,))
+            c.execute(
+                "DELETE FROM folder_favorites WHERE folder_id = %s", (folder_id,)
+            )
+            c.execute("DELETE FROM folders WHERE id = %s", (folder_id,))
 
     return JsonResponse({"message": "Deleted"})
 
@@ -585,6 +605,16 @@ def toggle_action(request):
                     "INSERT INTO folder_favorites (user_email, folder_id) VALUES (%s, %s)",
                     (user_email, folder_id),
                 )
+
+    if action == "like":
+        # Keep the denormalized counter in sync with the source of truth.
+        with connection.cursor() as c:
+            c.execute(
+                """UPDATE folders
+                   SET likes = (SELECT COUNT(*) FROM folder_likes WHERE folder_id = %s)
+                   WHERE id = %s""",
+                (folder_id, folder_id),
+            )
 
     return JsonResponse({"message": "Success"})
 
@@ -892,7 +922,13 @@ def upload_image(request):
 @jwt_required
 @require_http_methods(["POST"])
 def save_cards(request):
-    
+    """Save an editor session without discarding SRS progress.
+
+    Existing cards are updated in place (their IDs and SRS columns are kept),
+    new cards are inserted, and cards removed in the editor are deleted.  A
+    previous implementation deleted every card and re-inserted it, which reset
+    SRS intervals and changed card IDs on every autosave.
+    """
 
     try:
         data = json.loads(request.body)
@@ -902,6 +938,8 @@ def save_cards(request):
 
         if not folder_id:
             return JsonResponse({"message": "フォルダIDが必要です"}, status=400)
+        if not isinstance(cards_data, list):
+            return JsonResponse({"message": "cards must be a list"}, status=400)
 
         with transaction.atomic():
             with connection.cursor() as c:
@@ -912,31 +950,85 @@ def save_cards(request):
                         {"message": "このフォルダへのアクセス権限がありません"}, status=403
                     )
 
-                c.execute("DELETE FROM cards WHERE folder_id = %s", (folder_id,))
+                c.execute("SELECT id FROM cards WHERE folder_id = %s", (folder_id,))
+                existing_ids = {row["id"] for row in dictfetchall(c)}
+
+                kept_ids = []
+                saved_cards = []
 
                 for idx, card in enumerate(cards_data):
+                    card_id = card.get("id")
+                    if isinstance(card_id, str) and card_id.isdigit():
+                        card_id = int(card_id)
+                    if not isinstance(card_id, int) or card_id not in existing_ids:
+                        card_id = None
+
                     front_html = sanitize_html(card.get("front", ""))
                     back_html = sanitize_html(card.get("back", ""))
                     front_bg = card.get("frontBg", "")
                     back_bg = card.get("backBg", "")
+                    tags = card.get("tags", "")
 
-                    c.execute(
-                        "INSERT INTO cards (folder_id, order_index, front_content, back_content, front_bg, back_bg, tags, srs_interval, srs_ease, srs_next_review) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                        (
-                            folder_id,
-                            idx,
-                            front_html,
-                            back_html,
-                            front_bg,
-                            back_bg,
-                            card.get("tags", ""),
-                            0,
-                            2.5,
-                            None,
-                        ),
+                    if card_id is not None:
+                        # Update content only: srs_* and row identity are preserved.
+                        c.execute(
+                            """UPDATE cards
+                               SET order_index = %s, front_content = %s,
+                                   back_content = %s, front_bg = %s,
+                                   back_bg = %s, tags = %s
+                               WHERE id = %s AND folder_id = %s""",
+                            (
+                                idx,
+                                front_html,
+                                back_html,
+                                front_bg,
+                                back_bg,
+                                tags,
+                                card_id,
+                                folder_id,
+                            ),
+                        )
+                    else:
+                        c.execute(
+                            """INSERT INTO cards
+                               (folder_id, order_index, front_content, back_content,
+                                front_bg, back_bg, tags, srs_interval, srs_ease,
+                                srs_next_review)
+                               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                            (
+                                folder_id,
+                                idx,
+                                front_html,
+                                back_html,
+                                front_bg,
+                                back_bg,
+                                tags,
+                                0,
+                                2.5,
+                                None,
+                            ),
+                        )
+                        card_id = c.lastrowid
+
+                    kept_ids.append(card_id)
+                    saved_cards.append(
+                        {
+                            "id": card_id,
+                            "orderIndex": idx,
+                            "uid": card.get("uid"),
+                        }
                     )
 
-        return JsonResponse({"message": "セーブ完了！"})
+                if kept_ids:
+                    placeholders = ",".join(["%s"] * len(kept_ids))
+                    c.execute(
+                        f"DELETE FROM cards WHERE folder_id = %s AND id NOT IN ({placeholders})",
+                        [folder_id] + kept_ids,
+                    )
+                else:
+                    c.execute("DELETE FROM cards WHERE folder_id = %s", (folder_id,))
+
+        return JsonResponse({"message": "セーブ完了！", "cards": saved_cards})
     except Exception as e:
         logger.error(f"Save Error: {e}")
         logger.error(f"Save Error with stack trace: {e}\n{traceback.format_exc()}")

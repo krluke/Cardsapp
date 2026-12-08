@@ -57,6 +57,7 @@ docker exec -it my-mariadb-db mariadb -u flashcard_user -pflashcards_db  # DB sh
 
 | Path | Handler | Purpose |
 |------|---------|---------|
+| `health` | `health` | Unauthenticated liveness/readiness probe (GET) |
 | `clerk-auth` | `clerk_auth` | Exchange Clerk token → app JWT + CSRF token |
 | `user/stats` | `get_user_stats` | User card/folder counts |
 | `folders/create` | `create_folder` | Create folder |
@@ -93,9 +94,10 @@ docker exec -it my-mariadb-db mariadb -u flashcard_user -pflashcards_db  # DB sh
 - `@/` alias → `src/` (configured in `vite.config.js`)
 - API layer: `src/lib/api.js` — `apiFetch()` auto-attaches JWT + CSRF, fires `session-expired` event on 401
 - `API_BASE = '/api'` — all API calls are relative; nginx proxies `/api/` → `backend:5000` in production, Vite dev server does the same
-- Session stored as JSON in `localStorage` under key `session` (contains `token`, `csrfToken`, user info)
+- Session stored as JSON in `localStorage` under key `session:v1` (contains `token`, `csrfToken`, user info)
 - Auth flow: Clerk signs in → frontend calls `/api/clerk-auth` with Clerk token → backend returns app JWT + CSRF token → stored in localStorage → `apiFetch()` attaches both on every request
-- Clerk is loaded async from CDN; `main.jsx` renders `<App clerkAvailable={...} />` — the `clerkAvailable` prop gates all Clerk-dependent code
+- Clerk comes from `@clerk/clerk-react`; `main.jsx` enables it only when `VITE_CLERK_PUBLISHABLE_KEY` starts with `pk_`, and the `clerkAvailable` prop gates all Clerk-dependent code
+- Editor autosave sends each card's `id`/`uid`; backend upserts so IDs and SRS fields survive. `dev-auth` is intentionally disabled (returns 404).
 - i18n: inline translation objects in each page/component; keyed by `localStorage['app-lang']`, defaults to `ja`
 - **Theming**: CSS custom properties in `index.css` keyed by `[data-theme="..."]` attribute on `<html>`. 20 themes defined (light, dark, blue, sakura, forest, autumn, nord, lavender, matcha, sunset, monochrome, ocean, cyberpunk, wabi-sabi, eclipse, midnight, shadow, polar, amethyst, moss). Theme state persisted in `localStorage['app-theme']`. Clerk appearance is also themed via `buildClerkAppearance()`.
 - Editor: canvas-based card creation with `CardCanvas`, `DraggableElement`, `EditorSidebar`, `EditorToolbar`, `FloatingTextToolbar` — supports templates (blank, title/subtitle, QA, cloze), image upload

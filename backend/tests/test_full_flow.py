@@ -2,7 +2,9 @@ import json
 from django.test import TransactionTestCase, Client
 from django.db import connection
 from django.conf import settings
+from django.utils import timezone
 
+from api.csrf import csrf_protector
 from api.jwt_utils import generate_jwt_token
 
 
@@ -22,8 +24,11 @@ class FullFlowTest(TransactionTestCase):
             )
             self.folder_id = c.lastrowid
         self.jwt_token = generate_jwt_token(self.email, self.email)
-        self.auth_headers = {"HTTP_AUTHORIZATION": f"Bearer {self.jwt_token}"}
-        self.csrf_token = "test-csrf"
+        self.csrf_token = csrf_protector.generate_token(self.email)
+        self.auth_headers = {
+            "HTTP_AUTHORIZATION": f"Bearer {self.jwt_token}",
+            "HTTP_X_CSRF_TOKEN": self.csrf_token,
+        }
 
     def test_full_api_flow(self):
         # -----------------------------------------------------------------
@@ -31,6 +36,11 @@ class FullFlowTest(TransactionTestCase):
         # -----------------------------------------------------------------
         unauth_resp = self.client.get("/api/folders?tab=my-folders")
         self.assertEqual(unauth_resp.status_code, 401)
+
+        # Health endpoint used by the deployment pipeline
+        health_resp = self.client.get("/api/health")
+        self.assertEqual(health_resp.status_code, 200)
+        self.assertEqual(health_resp.json()["status"], "ok")
 
         # -----------------------------------------------------------------
         # 2) Folder CRUD – create a second folder via API, list, update, delete
@@ -117,6 +127,50 @@ class FullFlowTest(TransactionTestCase):
         self.assertEqual(len(loaded_cards), 2)
         self.assertIn("Front 1", loaded_cards[0]["front"])
 
+        # Re-saving must keep card IDs and SRS progress (autosave regression)
+        reviewed_id = loaded_cards[0]["id"]
+        with connection.cursor() as c:
+            c.execute(
+                "UPDATE cards SET srs_interval = %s, srs_ease = %s, "
+                "srs_next_review = %s WHERE id = %s",
+                (6, 2.7, timezone.now(), reviewed_id),
+            )
+
+        resave_resp = self.client.post(
+            "/api/cards/save",
+            json.dumps(
+                {
+                    "folderId": second_folder_id,
+                    "cards": [
+                        {
+                            "id": card["id"],
+                            "front": card["front"],
+                            "back": card["back"],
+                            "frontBg": card["frontBg"],
+                            "backBg": card["backBg"],
+                        }
+                        for card in loaded_cards
+                    ],
+                }
+            ),
+            content_type="application/json",
+            **self.auth_headers,
+        )
+        self.assertEqual(resave_resp.status_code, 200)
+        self.assertEqual(
+            [card["id"] for card in resave_resp.json()["cards"]],
+            [card["id"] for card in loaded_cards],
+        )
+
+        with connection.cursor() as c:
+            c.execute(
+                "SELECT srs_interval, srs_ease FROM cards WHERE id = %s",
+                (reviewed_id,),
+            )
+            interval, ease = c.fetchone()
+        self.assertEqual(interval, 6)
+        self.assertAlmostEqual(ease, 2.7, places=2)
+
         # Delete first card (by ID)
         card_id_to_delete = loaded_cards[0]["id"]
         del_resp = self.client.post(
@@ -147,6 +201,9 @@ class FullFlowTest(TransactionTestCase):
             **self.auth_headers,
         )
         self.assertEqual(toggle_like.status_code, 200)
+        with connection.cursor() as c:
+            c.execute("SELECT likes FROM folders WHERE id = %s", (second_folder_id,))
+            self.assertEqual(c.fetchone()[0], 1)
         # Toggle again should remove the like
         toggle_like2 = self.client.post(
             "/api/folders/toggle-action",
@@ -185,3 +242,22 @@ class FullFlowTest(TransactionTestCase):
         self.assertEqual(stats_resp.status_code, 200)
         stats = stats_resp.json()
         self.assertEqual(stats["email"], self.email)
+
+        # -----------------------------------------------------------------
+        # 6) Deleting a folder removes its cards, likes and favorites
+        # -----------------------------------------------------------------
+        delete_folder_resp = self.client.post(
+            "/api/folders/delete",
+            json.dumps({"folderId": second_folder_id}),
+            content_type="application/json",
+            **self.auth_headers,
+        )
+        self.assertEqual(delete_folder_resp.status_code, 200)
+
+        with connection.cursor() as c:
+            for table in ("cards", "folder_likes", "folder_favorites"):
+                c.execute(
+                    f"SELECT COUNT(*) FROM {table} WHERE folder_id = %s",
+                    (second_folder_id,),
+                )
+                self.assertEqual(c.fetchone()[0], 0, table)

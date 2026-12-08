@@ -59,6 +59,9 @@ sudo cp infra/cloudflared.service /etc/systemd/system/ && sudo systemctl enable 
 
 - **All endpoints in one file**: `backend/api/views.py` — every API handler lives here
 - SQL helpers: `dictfetchall()` / `dictfetchone()` in views.py; always use `%s` parameterized queries
+- `GET /api/health` is the unauthenticated liveness probe used by the deploy pipeline
+- `cards/save` upserts by card ID: existing rows keep their IDs and SRS columns, removed cards are deleted. Never revert to delete-all-and-reinsert (it resets spaced-repetition progress)
+- Folder deletion removes cards/likes/favorites explicitly and the DB has `ON DELETE CASCADE` constraints (migration `0005`)
 - Django ORM models exist at `api/models.py` (for `makemigrations`/`migrate`) but **never used in views** — views use raw SQL only
 - Security: `api/jwt_utils.py` (`@jwt_required` sets `request.user_id`/`request.user_email`), `api/csrf.py`, `api/security_headers.py`
 - URL routes: `api/urls.py` — API paths are flat, no trailing slashes; `cards/load-auth/<int:id>` is the only URL-param route
@@ -70,8 +73,8 @@ sudo cp infra/cloudflared.service /etc/systemd/system/ && sudo systemctl enable 
 - `@/` alias → `src/` (vite.config.js)
 - Tailwind v4: `@import "tailwindcss"` in `src/index.css` + `@tailwindcss/vite` plugin
 - API layer: `src/lib/api.js` — `apiFetch()` auto-attaches JWT + CSRF, fires `session-expired` event on 401
-- Clerk is loaded async from CDN; `main.jsx` renders `<App clerkAvailable={...} />` — the `clerkAvailable` prop gates all Clerk-dependent code
-- Session stored as JSON in `localStorage` under key `session` (contains `token`, `csrfToken`, user info)
+- Clerk comes from `@clerk/clerk-react`; `main.jsx` only enables it when `VITE_CLERK_PUBLISHABLE_KEY` starts with `pk_`, and `<App clerkAvailable={...} />` gates all Clerk-dependent code
+- Session stored as JSON in `localStorage` under key `session:v1` (contains `token`, `csrfToken`, user info)
 - i18n: inline translation objects in each page/component; keyed by `localStorage['app-lang']`, defaults to `ja`
 
 ### Docker
@@ -81,9 +84,10 @@ sudo cp infra/cloudflared.service /etc/systemd/system/ && sudo systemctl enable 
 
 ## Testing
 
-- Primary test: `backend/tests/test_full_flow.py` (Django `TransactionTestCase` + pytest runner)
-- Tests use **SQLite** (settings.py auto-switches when `"test" in sys.argv` or `mysqlclient` unavailable)
-- CI: `pytest || echo "No tests found, skipping"` — CI won't fail on test discovery issues
+- Primary test: `backend/tests/test_full_flow.py` (Django `TransactionTestCase`)
+- Run with `python manage.py test tests -v 2` (works without production secrets thanks to the test fallbacks in `settings.py`)
+- Tests use **SQLite** (settings.py auto-switches for `manage.py test`/pytest or when `mysqlclient` is unavailable)
+- CI: `pytest || echo "No tests found, skipping"` — pytest needs `pytest-django` to run these tests; the Django test runner above is the reliable local command
 
 ## Key Gotchas
 
