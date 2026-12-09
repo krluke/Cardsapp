@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, useNavigate, useSearchParams, Link } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useSearchParams, Link } from 'react-router-dom'
 import { X, Folder, FolderOpen, FolderPlus, LayoutGrid, Palette, Globe, User, Settings, Trash2, ChevronLeft, ChevronRight, BookOpen, Plus, Bookmark, Heart, Check } from 'lucide-react'
 import { ClerkProvider, useAuth, useClerk } from '@clerk/clerk-react'
 
@@ -397,6 +397,8 @@ function t(key) {
       badge_public: "公開中",
       open_folder: "開く",
       close_folder_tab: "フォルダタブを閉じる",
+      close_study_tab: "学習タブを閉じる",
+      study_label: "学習",
       theme_label: "テーマ",
       account_label: "アカウント",
       settings_label: "設定",
@@ -486,6 +488,8 @@ function t(key) {
       badge_public: "Public",
       open_folder: "Open",
       close_folder_tab: "Close folder tab",
+      close_study_tab: "Close study tab",
+      study_label: "Study",
       theme_label: "Theme",
       account_label: "Account",
       settings_label: "Settings",
@@ -632,7 +636,6 @@ function ClerkLandingPage() {
 }
 
 function HomePage({ clerkAvailable, clerkLoaded: clerkLoadedProp, devLogin, isSignedIn: isSignedInProp, getToken: getTokenProp, clerk: clerkProp }) {
-  const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const [user, setUser] = useState(() => {
     const session = JSON.parse(localStorage.getItem('session:v1') || '{}')
@@ -642,7 +645,7 @@ function HomePage({ clerkAvailable, clerkLoaded: clerkLoadedProp, devLogin, isSi
     const tab = searchParams.get('tab')
     return ALL_TABS.includes(tab) ? tab : 'my-folders'
   })
-  const [folderTabs, setFolderTabs] = useState([])
+  const [contentTabs, setContentTabs] = useState([])
   const [folders, setFolders] = useState([])
   const [globalCards, setGlobalCards] = useState([])
   const [searchInput, setSearchInput] = useState('')
@@ -964,7 +967,7 @@ localStorage.removeItem('session:v1')
   setUser(null)
   setFolders([])
   setGlobalCards([])
-  setFolderTabs([])
+  setContentTabs([])
   setActiveTab('my-folders')
     if (clerkAvailable && typeof clerk.signOut === 'function') {
       clerk.signOut({ redirectUrl: window.location.origin + '/home' })
@@ -1035,7 +1038,7 @@ localStorage.removeItem('session:v1')
           visibility: editingFolder.visibility,
         }),
       })
-      setFolderTabs((prev) => prev.map((tab) => (
+      setContentTabs((prev) => prev.map((tab) => (
         tab.id === editingFolder.id ? { ...tab, title: editingFolder.title } : tab
       )))
       setShowSettingsModal(false)
@@ -1095,13 +1098,13 @@ localStorage.removeItem('session:v1')
         },
         body: JSON.stringify({ folderId: editingFolder.id }),
       })
-      closeFolderTab(editingFolder.id)
+      closeTabsForFolder(editingFolder.id)
       setShowSettingsModal(false)
       loadFolders()
     } catch { showAlert(t('error_delete')) }
   }
 
-  const activeFolderTab = folderTabs.find((tab) => tab.key === activeTab) || null
+  const activeContentTab = contentTabs.find((tab) => tab.key === activeTab) || null
   const isCardTab = activeTab === 'global-cards'
   const isFolderTab = activeTab === 'my-folders' || activeTab === 'global-folders'
   const isUtilityTab = activeTab === 'theme' || activeTab === 'account'
@@ -1116,6 +1119,12 @@ localStorage.removeItem('session:v1')
     { key: 'theme', label: t('theme_label'), icon: <Palette size={16} aria-hidden="true" /> },
     { key: 'account', label: t('account_label'), icon: <User size={16} aria-hidden="true" /> },
   ]
+  const contentTabLabel = (tab) => (
+    tab.kind === 'study' ? `${t('study_label')}: ${tab.title}` : tab.title
+  )
+  const contentTabCloseLabel = (tab) => (
+    tab.kind === 'study' ? t('close_study_tab') : t('close_folder_tab')
+  )
 
   const handleTabSelect = (tabKey) => {
     if (tabKey === activeTab) return
@@ -1136,32 +1145,53 @@ localStorage.removeItem('session:v1')
     }
   }
 
-  const openFolderTab = (folder, canEdit) => {
-    const tabKey = `folder-${folder.id}`
-    const title = folder.title || `Folder ${folder.id}`
-    setFolderTabs((prev) => {
-      const existing = prev.findIndex((tab) => tab.id === folder.id)
-      if (existing === -1) {
-        return [...prev, { key: tabKey, id: folder.id, title, canEdit: Boolean(canEdit), fromTab: activeTab }]
-      }
+  const openContentTab = (tab) => {
+    setContentTabs((prev) => {
+      const existing = prev.findIndex((item) => item.key === tab.key)
+      if (existing === -1) return [...prev, tab]
       const next = [...prev]
-      next[existing] = { ...next[existing], title, canEdit: Boolean(canEdit) }
+      next[existing] = { ...next[existing], ...tab }
       return next
     })
     setLangMenuOpen(false)
-    setActiveTab(tabKey)
+    setActiveTab(tab.key)
     setPage(1)
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      document.getElementById(`os-tab-${tabKey}`)?.focus()
+      document.getElementById(`os-tab-${tab.key}`)?.focus()
     }))
   }
 
-  const closeFolderTab = (folderId) => {
-    const closing = folderTabs.find((tab) => tab.id === folderId)
-    setFolderTabs((prev) => prev.filter((tab) => tab.id !== folderId))
-    if (activeTab !== `folder-${folderId}`) return
+  const openFolderTab = (folder, canEdit) => openContentTab({
+    key: `folder-${folder.id}`,
+    kind: 'folder',
+    id: folder.id,
+    title: folder.title || `Folder ${folder.id}`,
+    canEdit: Boolean(canEdit),
+    fromTab: activeTab,
+  })
+
+  const openStudyTab = (folder) => openContentTab({
+    key: `study-${folder.id}`,
+    kind: 'study',
+    id: folder.id,
+    title: folder.title || `Folder ${folder.id}`,
+    fromTab: activeTab,
+  })
+
+  const closeContentTab = (tabKey) => {
+    const closing = contentTabs.find((tab) => tab.key === tabKey)
+    setContentTabs((prev) => prev.filter((tab) => tab.key !== tabKey))
+    if (activeTab !== tabKey) return
     const fallback = closing?.fromTab && ALL_TABS.includes(closing.fromTab) ? closing.fromTab : 'my-folders'
     setActiveTab(fallback)
+    setPage(1)
+  }
+
+  const closeTabsForFolder = (folderId) => {
+    const closesActive = contentTabs.some((tab) => tab.id === folderId && tab.key === activeTab)
+    setContentTabs((prev) => prev.filter((tab) => tab.id !== folderId))
+    if (!closesActive) return
+    setActiveTab('my-folders')
     setPage(1)
   }
 
@@ -1204,7 +1234,7 @@ localStorage.removeItem('session:v1')
               <span>{label}</span>
             </button>
           ))}
-          {folderTabs.map((tab) => (
+          {contentTabs.map((tab) => (
             <div key={tab.key} className="os-folder-tab-slot">
               <button
                 id={`os-tab-${tab.key}`}
@@ -1215,15 +1245,17 @@ localStorage.removeItem('session:v1')
                 className="os-tab os-folder-tab"
                 onClick={() => handleTabSelect(tab.key)}
               >
-                <Folder size={16} aria-hidden="true" />
-                <span>{tab.title}</span>
+                {tab.kind === 'study'
+                  ? <BookOpen size={16} aria-hidden="true" />
+                  : <Folder size={16} aria-hidden="true" />}
+                <span>{contentTabLabel(tab)}</span>
               </button>
               <button
                 type="button"
                 className="os-folder-tab-close"
-                onClick={() => closeFolderTab(tab.id)}
-                aria-label={`${t('close_folder_tab')}: ${tab.title}`}
-                title={t('close_folder_tab')}
+                onClick={() => closeContentTab(tab.key)}
+                aria-label={`${contentTabCloseLabel(tab)}: ${tab.title}`}
+                title={contentTabCloseLabel(tab)}
               >
                 <X size={12} />
               </button>
@@ -1250,23 +1282,30 @@ localStorage.removeItem('session:v1')
         </div>
       </div>
 
-      <section id="home-panel" className={`os-window${activeFolderTab ? ' os-window-folder' : ''}`} role="tabpanel" aria-labelledby={`os-tab-${activeTab}`}>
-        {activeFolderTab ? (
+      <section id="home-panel" className={`os-window${activeContentTab ? ' os-window-folder' : ''}`} role="tabpanel" aria-labelledby={`os-tab-${activeTab}`}>
+        {activeContentTab ? (
           <div className="os-folder-view">
-            {activeFolderTab.canEdit ? (
-              <EditorPage
-                key={`editor-${activeFolderTab.id}`}
-                folderId={activeFolderTab.id}
+            {activeContentTab.kind === 'study' ? (
+              <StudyPage
+                key={`study-${activeContentTab.id}`}
+                folderId={activeContentTab.id}
                 embedded
-                onExit={() => closeFolderTab(activeFolderTab.id)}
+                onExit={() => closeContentTab(activeContentTab.key)}
+              />
+            ) : activeContentTab.canEdit ? (
+              <EditorPage
+                key={`editor-${activeContentTab.id}`}
+                folderId={activeContentTab.id}
+                embedded
+                onExit={() => closeContentTab(activeContentTab.key)}
               />
             ) : (
               <ViewerPage
-                key={`viewer-${activeFolderTab.id}`}
-                folderId={activeFolderTab.id}
-                title={activeFolderTab.title}
+                key={`viewer-${activeContentTab.id}`}
+                folderId={activeContentTab.id}
+                title={activeContentTab.title}
                 embedded
-                onExit={() => closeFolderTab(activeFolderTab.id)}
+                onExit={() => closeContentTab(activeContentTab.key)}
               />
             )}
           </div>
@@ -1438,7 +1477,7 @@ localStorage.removeItem('session:v1')
               </button>
             )}
             {cardCount > 0 && (
-              <button className="folder-settings-icon" onClick={(e) => { e.stopPropagation(); navigate(`/study/${folder.id}`, { state: { canEdit: user && activeTab === 'my-folders', fromTab: activeTab } }) }} title="Study">
+              <button className="folder-settings-icon" onClick={(e) => { e.stopPropagation(); openStudyTab(folder) }} title="Study">
                 <BookOpen size={15} />
               </button>
             )}
