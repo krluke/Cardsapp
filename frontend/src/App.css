@@ -270,6 +270,53 @@
   outline-offset: 2px;
 }
 
+.os-folder-tab-slot {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+.os-folder-tab {
+  padding-right: 1.9rem;
+  max-width: 14rem;
+}
+
+.os-folder-tab > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.os-folder-tab-close {
+  position: absolute;
+  z-index: 23;
+  right: 0.32rem;
+  bottom: 0.4rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.os-folder-tab-close:hover {
+  background: color-mix(in srgb, var(--text-main) 14%, transparent);
+  color: var(--text-main);
+}
+
+.os-folder-tab-close:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 1px;
+}
+
 .os-utility-tab {
   font-weight: 500;
 }
@@ -290,6 +337,22 @@
   background: var(--bg-surface);
   border: 2px solid var(--os-border);
   box-shadow: var(--shadow-md);
+}
+
+.os-window-folder {
+  overflow: hidden;
+}
+
+.os-folder-view {
+  flex: 1 1 0%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.os-folder-view > .editor-container,
+.os-folder-view > .viewer-container {
+  flex: 1 1 auto;
 }
 
 .os-window-header {

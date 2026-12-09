@@ -396,6 +396,7 @@ function t(key) {
       badge_private: "非公開",
       badge_public: "公開中",
       open_folder: "開く",
+      close_folder_tab: "フォルダタブを閉じる",
       theme_label: "テーマ",
       account_label: "アカウント",
       settings_label: "設定",
@@ -484,6 +485,7 @@ function t(key) {
       badge_private: "Private",
       badge_public: "Public",
       open_folder: "Open",
+      close_folder_tab: "Close folder tab",
       theme_label: "Theme",
       account_label: "Account",
       settings_label: "Settings",
@@ -640,6 +642,7 @@ function HomePage({ clerkAvailable, clerkLoaded: clerkLoadedProp, devLogin, isSi
     const tab = searchParams.get('tab')
     return ALL_TABS.includes(tab) ? tab : 'my-folders'
   })
+  const [folderTabs, setFolderTabs] = useState([])
   const [folders, setFolders] = useState([])
   const [globalCards, setGlobalCards] = useState([])
   const [searchInput, setSearchInput] = useState('')
@@ -961,6 +964,7 @@ localStorage.removeItem('session:v1')
   setUser(null)
   setFolders([])
   setGlobalCards([])
+  setFolderTabs([])
   setActiveTab('my-folders')
     if (clerkAvailable && typeof clerk.signOut === 'function') {
       clerk.signOut({ redirectUrl: window.location.origin + '/home' })
@@ -1031,6 +1035,9 @@ localStorage.removeItem('session:v1')
           visibility: editingFolder.visibility,
         }),
       })
+      setFolderTabs((prev) => prev.map((tab) => (
+        tab.id === editingFolder.id ? { ...tab, title: editingFolder.title } : tab
+      )))
       setShowSettingsModal(false)
       loadFolders()
     } catch { showAlert(t('error_save')) }
@@ -1088,11 +1095,13 @@ localStorage.removeItem('session:v1')
         },
         body: JSON.stringify({ folderId: editingFolder.id }),
       })
+      closeFolderTab(editingFolder.id)
       setShowSettingsModal(false)
       loadFolders()
     } catch { showAlert(t('error_delete')) }
   }
 
+  const activeFolderTab = folderTabs.find((tab) => tab.key === activeTab) || null
   const isCardTab = activeTab === 'global-cards'
   const isFolderTab = activeTab === 'my-folders' || activeTab === 'global-folders'
   const isUtilityTab = activeTab === 'theme' || activeTab === 'account'
@@ -1125,6 +1134,35 @@ localStorage.removeItem('session:v1')
       foldersLoadingRef.current = false
       foldersRequestGenRef.current++
     }
+  }
+
+  const openFolderTab = (folder, canEdit) => {
+    const tabKey = `folder-${folder.id}`
+    const title = folder.title || `Folder ${folder.id}`
+    setFolderTabs((prev) => {
+      const existing = prev.findIndex((tab) => tab.id === folder.id)
+      if (existing === -1) {
+        return [...prev, { key: tabKey, id: folder.id, title, canEdit: Boolean(canEdit), fromTab: activeTab }]
+      }
+      const next = [...prev]
+      next[existing] = { ...next[existing], title, canEdit: Boolean(canEdit) }
+      return next
+    })
+    setLangMenuOpen(false)
+    setActiveTab(tabKey)
+    setPage(1)
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      document.getElementById(`os-tab-${tabKey}`)?.focus()
+    }))
+  }
+
+  const closeFolderTab = (folderId) => {
+    const closing = folderTabs.find((tab) => tab.id === folderId)
+    setFolderTabs((prev) => prev.filter((tab) => tab.id !== folderId))
+    if (activeTab !== `folder-${folderId}`) return
+    const fallback = closing?.fromTab && ALL_TABS.includes(closing.fromTab) ? closing.fromTab : 'my-folders'
+    setActiveTab(fallback)
+    setPage(1)
   }
 
   const handleSearchSubmit = (event) => {
@@ -1166,6 +1204,31 @@ localStorage.removeItem('session:v1')
               <span>{label}</span>
             </button>
           ))}
+          {folderTabs.map((tab) => (
+            <div key={tab.key} className="os-folder-tab-slot">
+              <button
+                id={`os-tab-${tab.key}`}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.key}
+                aria-controls="home-panel"
+                className="os-tab os-folder-tab"
+                onClick={() => handleTabSelect(tab.key)}
+              >
+                <Folder size={16} aria-hidden="true" />
+                <span>{tab.title}</span>
+              </button>
+              <button
+                type="button"
+                className="os-folder-tab-close"
+                onClick={() => closeFolderTab(tab.id)}
+                aria-label={`${t('close_folder_tab')}: ${tab.title}`}
+                title={t('close_folder_tab')}
+              >
+                <X size={12} />
+              </button>
+            </div>
+          ))}
         </div>
 
         <div className="os-tabgroup os-tabgroup-utility" role="tablist" aria-label={t('settings_label')}>
@@ -1187,7 +1250,28 @@ localStorage.removeItem('session:v1')
         </div>
       </div>
 
-      <section id="home-panel" className="os-window" role="tabpanel" aria-labelledby={`os-tab-${activeTab}`}>
+      <section id="home-panel" className={`os-window${activeFolderTab ? ' os-window-folder' : ''}`} role="tabpanel" aria-labelledby={`os-tab-${activeTab}`}>
+        {activeFolderTab ? (
+          <div className="os-folder-view">
+            {activeFolderTab.canEdit ? (
+              <EditorPage
+                key={`editor-${activeFolderTab.id}`}
+                folderId={activeFolderTab.id}
+                embedded
+                onExit={() => closeFolderTab(activeFolderTab.id)}
+              />
+            ) : (
+              <ViewerPage
+                key={`viewer-${activeFolderTab.id}`}
+                folderId={activeFolderTab.id}
+                title={activeFolderTab.title}
+                embedded
+                onExit={() => closeFolderTab(activeFolderTab.id)}
+              />
+            )}
+          </div>
+        ) : (
+        <>
         <header className="os-window-header">
           <h1 className="os-brand">Cards<span>App</span></h1>
 
@@ -1317,6 +1401,7 @@ localStorage.removeItem('session:v1')
   <div className="os-folder-grid">
     {folders.map((folder) => {
       const isOwner = activeTab === 'my-folders' || folder.username === user?.username;
+      const canEdit = Boolean(user) && activeTab === 'my-folders';
       const cardCount = folder.card_count || folder.cardCount || 0;
       return (
         <div
@@ -1324,15 +1409,11 @@ localStorage.removeItem('session:v1')
           className="os-tile"
           role="button"
           tabIndex={0}
-          onClick={() => {
-            const canEdit = user && activeTab === 'my-folders';
-            navigate(canEdit ? `/editor/${folder.id}` : `/viewer/${folder.id}`, { state: { fromTab: activeTab } });
-          }}
+          onClick={() => openFolderTab(folder, canEdit)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              const canEdit = user && activeTab === 'my-folders';
-              navigate(canEdit ? `/editor/${folder.id}` : `/viewer/${folder.id}`, { state: { fromTab: activeTab } });
+              openFolderTab(folder, canEdit);
             }
           }}
         >
@@ -1437,6 +1518,8 @@ localStorage.removeItem('session:v1')
           </div>
         )}
       </div>
+        </>
+        )}
       </section>
 
       <footer className="os-footer">

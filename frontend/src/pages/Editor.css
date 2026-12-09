@@ -8,6 +8,11 @@
   overflow: hidden;
 }
 
+.editor-container-embedded {
+  min-height: 0;
+  height: 100%;
+}
+
 .editor-header {
   display: flex;
   align-items: center;

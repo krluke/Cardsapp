@@ -558,8 +558,9 @@ const serializeElements = (elements) => {
   }).join('');
 };
 
-export default function EditorPage() {
-  const { folderId } = useParams();
+export default function EditorPage({ folderId: folderIdProp, embedded = false, onExit }) {
+  const params = useParams();
+  const folderId = folderIdProp ?? params.folderId;
   const navigate = useNavigate();
   const [state, dispatch] = useReducer(editorReducer, initialState);
 
@@ -803,15 +804,20 @@ const toggleBgColorAuto = () => {
   }
 };
 
-  const goToHome = () => { navigate('/home'); };
+  const goToHome = () => {
+    if (onExit) onExit();
+    else navigate('/home');
+  };
 
-  if (state.loading) return <div className="page-container">Loading...</div>;
+  if (state.loading) {
+    return <div className={`page-container${embedded ? ' page-container-embedded' : ''}`}>Loading...</div>;
+  }
 
   const selectedEl = currentElements.find(el => el.id === state.selectedElement);
   const isTextSelected = selectedEl?.type === 'text';
 
   return (
-    <div className="editor-container">
+    <div className={`editor-container${embedded ? ' editor-container-embedded' : ''}`}>
       <EditorToolbar
       onGoHome={goToHome}
       onUndo={() => dispatch({ type: 'UNDO' })}
