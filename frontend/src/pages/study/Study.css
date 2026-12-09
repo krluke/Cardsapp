@@ -10,6 +10,11 @@
   font-family: inherit;
 }
 
+.study-container-embedded {
+  min-height: 0;
+  height: 100%;
+}
+
 .study-header {
   position: absolute;
   top: 0;

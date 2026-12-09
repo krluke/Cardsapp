@@ -5,8 +5,9 @@ import { apiFetch, ApiError } from '@/lib/api'
 import { sanitizeHtmlForDisplay } from '@/lib/sanitize'
 import './Viewer.css'
 
-export default function ViewerPage() {
-  const { folderId } = useParams()
+export default function ViewerPage({ folderId: folderIdProp, title: titleProp, embedded = false, onExit }) {
+  const params = useParams()
+  const folderId = folderIdProp ?? params.folderId
   const navigate = useNavigate()
   const location = useLocation()
   const fromTab = location.state?.fromTab || 'global-folders'
@@ -65,13 +66,18 @@ export default function ViewerPage() {
     setCurrentIndex((prev) => (prev - 1 + cards.length) % cards.length)
   }
 
-  if (loading) return <div className="page-container">Loading...</div>
+  const goBack = () => {
+    if (onExit) onExit()
+    else navigate(`/home?tab=${fromTab}`)
+  }
+
+  if (loading) return <div className={`page-container${embedded ? ' page-container-embedded' : ''}`}>Loading...</div>
 
   if (!cards.length) {
     return (
-      <div className="viewer-container">
+      <div className={`viewer-container${embedded ? ' viewer-container-embedded' : ''}`}>
         <header className="viewer-header">
-          <button className="back-btn" onClick={() => navigate(`/home?tab=${fromTab}`)}>
+          <button className="back-btn" onClick={goBack}>
             <ArrowLeft size={20} /> Back
           </button>
         </header>
@@ -85,12 +91,12 @@ export default function ViewerPage() {
   const currentCard = cards[currentIndex]
 
   return (
-    <div className="viewer-container">
+    <div className={`viewer-container${embedded ? ' viewer-container-embedded' : ''}`}>
       <header className="viewer-header">
-        <button className="back-btn" onClick={() => navigate(`/home?tab=${fromTab}`)}>
+        <button className="back-btn" onClick={goBack}>
           <ArrowLeft size={20} /> Back
         </button>
-        <h1 className="viewer-title">{folder?.title || 'Viewer'}</h1>
+        <h1 className="viewer-title">{titleProp || folder?.title || 'Viewer'}</h1>
         <span className="card-counter">{currentIndex + 1} / {cards.length}</span>
       </header>
 

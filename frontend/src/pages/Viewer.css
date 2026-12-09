@@ -4,6 +4,11 @@
   flex-direction: column;
 }
 
+.viewer-container-embedded {
+  min-height: 0;
+  height: 100%;
+}
+
 .viewer-header {
   display: flex;
   align-items: center;

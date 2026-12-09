@@ -55,8 +55,9 @@ function speak(e, content) {
   }
 }
 
-export default function StudyPage() {
-  const { folderId } = useParams();
+export default function StudyPage({ folderId: folderIdProp, embedded = false, onExit }) {
+  const params = useParams();
+  const folderId = folderIdProp ?? params.folderId;
   const navigate = useNavigate();
   const location = useLocation();
   const fromTab = location.state?.fromTab || 'my-folders';
@@ -204,12 +205,19 @@ export default function StudyPage() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isFlipped, finished, loading, currentIndex, cards.length, handleRate]);
 
-  if (loading) return <div className="study-container">Loading...</div>;
+  const goBack = () => {
+    if (onExit) onExit();
+    else navigate(`/home?tab=${fromTab}`);
+  };
+
+  const containerClass = `study-container${embedded ? ' study-container-embedded' : ''}`;
+
+  if (loading) return <div className={containerClass}>Loading...</div>;
   if (cards.length === 0) return (
-    <div className="study-container">
+    <div className={containerClass}>
       <h2>No cards to study! 🎉</h2>
       <div className="finished-buttons">
-        <button className="primary-btn" onClick={() => navigate(`/home?tab=${fromTab}`)}>Back</button>
+        <button className="primary-btn" onClick={goBack}>Back</button>
       </div>
     </div>
   );
@@ -217,7 +225,7 @@ export default function StudyPage() {
   if (finished) {
     const accuracy = stats.total > 0 ? Math.round(((stats.good + stats.easy) / stats.total) * 100) : 0;
     return (
-      <div className="study-container">
+      <div className={containerClass}>
         <h2>Study Session Complete! 🌟</h2>
         <div className="session-stats">
           <div className="stat-item"><span className="stat-value">{stats.total}</span><span className="stat-label">Cards Reviewed</span></div>
@@ -229,7 +237,7 @@ export default function StudyPage() {
         </div>
         <div className="finished-buttons">
           <button className="primary-btn" onClick={() => { setStats({ again: 0, hard: 0, good: 0, easy: 0, total: 0 }); loadCards(studyMode, shuffled); }}>Study Again</button>
-          <button className="secondary-btn" onClick={() => navigate(`/home?tab=${fromTab}`)}>Back</button>
+          <button className="secondary-btn" onClick={goBack}>Back</button>
         </div>
       </div>
     );
@@ -239,9 +247,9 @@ export default function StudyPage() {
   const progress = ((currentIndex + 1) / cards.length) * 100;
 
   return (
-    <div className="study-container">
+    <div className={containerClass}>
       <header className="study-header">
-        <button className="toolbar-btn" onClick={() => navigate(`/home?tab=${fromTab}`)}><ArrowLeft size={18} /> Back</button>
+        <button className="toolbar-btn" onClick={goBack}><ArrowLeft size={18} /> Back</button>
         <div className="study-mode-toggle">
           {user && <button className={`mode-btn ${studyMode === 'due' ? 'active' : ''}`} onClick={() => setStudyMode('due')}>Due</button>}
           <button className={`mode-btn ${studyMode === 'all' ? 'active' : ''}`} onClick={() => setStudyMode('all')}>All</button>
