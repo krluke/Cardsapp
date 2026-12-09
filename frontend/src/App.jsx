@@ -1519,13 +1519,13 @@ localStorage.removeItem('session:v1')
         <div className={`global-card-inner ${flippedCards[card.id] ? 'flipped' : ''}`}>
           <div className="global-card-front" style={{ backgroundColor: card.frontBg || 'var(--bg-surface)' }}>
             <CardPreview html={card.front} />
-            <div className="global-card-folder-info">
-              {card.folder_title} • {card.folder_owner}
-            </div>
           </div>
           <div className="global-card-back" style={{ backgroundColor: card.backBg || 'var(--bg-surface)' }}>
             <CardPreview html={card.back} />
           </div>
+        </div>
+        <div className="global-card-folder-info">
+          {card.folder_title} • {card.folder_owner}
         </div>
         <button className="global-card-add-btn" onClick={(e) => { e.stopPropagation(); setSelectedCard(card); setShowAddToFolderModal(true) }} title={t('btn_add_to_folder')}>
           <Plus size={16} />
