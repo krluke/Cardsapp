@@ -86,7 +86,7 @@ tofu apply
 
 1. generates the MariaDB / Django / JWT secrets
 2. renders `.generated/env`, `.generated/env.frontend` and `.generated/secrets.env`
-3. installs `.env` and `.env.frontend` into the repo root (previous copies are backed up as `.env.bak.<timestamp>`)
+3. installs `.env` into the repo root (plus a legacy `.env.frontend`; previous copies are backed up as `.env.bak.<timestamp>`)
 4. installs `/tmp/env/secrets` (an absolute `env_file` that `docker-compose.yml` requires)
 5. creates the external Docker network `cardsapp-net`
 6. runs `docker compose up -d --build`
@@ -123,10 +123,9 @@ Use this when you do not want OpenTofu and prefer to manage the env files yourse
 ```bash
 cp .env.example .env
 $EDITOR .env              # see the variable table below
-
-cp .env.example .env.frontend
-$EDITOR .env.frontend     # only VITE_CLERK_PUBLISHABLE_KEY is needed here
 ```
+
+`.env` must contain `VITE_CLERK_PUBLISHABLE_KEY` — Compose passes it to the frontend build as a build argument. A `.env.frontend` file is **not** needed by Compose; it is only generated for backwards compatibility.
 
 `docker-compose.yml` also loads an absolute `env_file` for the backend, so it must exist or `docker compose` refuses to start:
 
