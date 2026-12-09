@@ -235,7 +235,7 @@ sudo systemctl enable --now cloudflared
 |---|---|
 | `docker compose` fails with `env file /tmp/env/secrets not found` | create it (`cp .env /tmp/env/secrets`) — the OpenTofu path does this automatically |
 | `network cardsapp-net declared as external, but could not be found` | `docker network create cardsapp-net` — the OpenTofu path does this automatically |
-| MariaDB logs `Access denied for user 'flashcard_user'` | the password in `db_data/` no longer matches `.env`. Restore the old `.env`, or delete the data (`sudo rm -rf db_data`) and start over |
+| MariaDB logs `Access denied for user 'flashcard_user'` | the password in `db_data/` no longer matches `.env` (usually a lost `terraform.tfstate`). Restore the old `.env`, rotate the DB user with the original password (`ALTER USER ... IDENTIFIED BY ...` — see `infra/tofu/README.md`), or delete the data (`sudo rm -rf db_data`) and start over |
 | Port 8080 already in use | stop the other process, or change the `"8080:80"` mapping in `docker-compose.yml` (and `app_port` in `infra/tofu/terraform.tfvars`) |
 | Frontend renders without Clerk | the publishable key is missing at **build** time — set `VITE_CLERK_PUBLISHABLE_KEY` and rebuild (`docker compose up -d --build frontend`) |
 | Backend health check never passes | `docker compose logs -f backend` — usually a missing migration or an invalid `SECRET_KEY` |

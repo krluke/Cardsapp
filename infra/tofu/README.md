@@ -114,8 +114,22 @@ omits variables that the code never reads:
 
 - **MariaDB only applies `MARIADB_PASSWORD` when `db_data/` is first created.**
   If you lose `terraform.tfstate` and re-apply, the generated password changes
-  and the existing database rejects it. Either restore the state, or
-  `sudo rm -rf db_data` and start clean.
+  and the existing database rejects it (`Access denied for user ...`). Three
+  ways out, safest first:
+  1. **Restore the old state** (e.g. a `terraform.tfstate.backup` or the
+     tofu-generated `.env.bak.*` credentials) so the passwords match again.
+  2. **Rotate the DB users in place** (keeps all data). Log in with the
+     *original* root password baked into the volume, then point the users at
+     the current secrets from `.env`:
+     ```bash
+     docker compose exec -T db sh -c 'mariadb -uroot -p"<OLD_ROOT_PW>" -e "
+       ALTER USER \"root\"@\"localhost\" IDENTIFIED BY \"<NEW_ROOT_PW>\";
+       ALTER USER \"root\"@\"%\" IDENTIFIED BY \"<NEW_ROOT_PW>\";
+       ALTER USER \"flashcard_user\"@\"%\" IDENTIFIED BY \"<NEW_USER_PW>\";
+       FLUSH PRIVILEGES;"'
+     ```
+     Then `tofu apply` again so the backend restarts against the new password.
+  3. **Wipe and start clean:** `sudo rm -rf db_data`, which destroys all data.
 - **`docker-compose.yml` hardcodes port 8080** (`"8080:80"`). Keep `app_port =
   8080` unless you edit the compose file; the variable only drives the output
   URL and health message.
