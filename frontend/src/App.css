@@ -205,7 +205,6 @@
 
 .os-tabbar {
   position: relative;
-  z-index: 20;
   flex-shrink: 0;
   display: flex;
   align-items: flex-end;
@@ -218,6 +217,9 @@
   display: flex;
   align-items: flex-end;
   gap: 0.4rem;
+  /* Let the tabs sit over the window frame so the selected tab can cover
+     its top border (inactive tabs stay behind the frame, as in the design). */
+  margin-bottom: -2px;
 }
 
 .os-tabgroup-content {
@@ -292,7 +294,9 @@
   position: absolute;
   z-index: 23;
   right: 0.32rem;
-  bottom: 0.4rem;
+  top: calc(50% + 2px);
+  bottom: auto;
+  transform: translateY(-50%);
   display: inline-flex;
   align-items: center;
   justify-content: center;
