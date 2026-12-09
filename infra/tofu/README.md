@@ -134,8 +134,8 @@ omits variables that the code never reads:
   8080` unless you edit the compose file; the variable only drives the output
   URL and health message.
 - **The frontend needs the Clerk key at build time.** Compose reads it from
-  `.env` for the build arg; `.env.frontend` is only runtime env. The module
-  writes both.
+  `.env` for the build arg. The module also writes a legacy `.env.frontend`
+  for backwards compatibility, but Compose no longer reads it.
 - **Do not set `CLERK_PUBLISHABLE_KEY` for the backend.** `clerk_auth` compares
   the token's `azp` claim (an origin) against that variable, so enabling it
   rejects every valid token. Leave it unset, which is the current behaviour.

@@ -98,5 +98,5 @@ sudo cp infra/cloudflared.service /etc/systemd/system/ && sudo systemctl enable 
 - **`RUNNING_IN_DOCKER=1`** relaxes `SECRET_KEY`/`JWT_SECRET_KEY`/`ALLOWED_HOSTS` requirements (fallbacks kick in)
 - **Clerk + custom JWT coexist** — `clerk-auth` endpoint bridges Clerk identity to app JWT; both auth paths must be preserved
 - **`VITE_CLERK_PUBLISHABLE_KEY`** is a Docker build arg — must be set at build time, not runtime
-- **Frontend `.env.frontend`** lives at repo root (used by docker-compose), separate from `frontend/.env.example`
+- **Frontend `.env.frontend`** is a legacy file at the repo root; Compose no longer reads it — the Clerk key comes from `.env` as a build arg
 - **Cloudflare Tunnel** fails without `CLOUDFLARE_TOKEN` in `.env`; safe to ignore for local dev

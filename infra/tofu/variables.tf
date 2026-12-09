@@ -43,7 +43,7 @@ variable "app_port" {
 }
 
 variable "manage_repo_env_files" {
-  description = "Write generated .env/.env.frontend into the repo root (docker-compose.yml requires them). Existing files are backed up first."
+  description = "Write generated .env into the repo root (docker-compose.yml requires it) and a legacy .env.frontend. Existing files are backed up first."
   type        = bool
   default     = true
 }
