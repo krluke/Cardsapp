@@ -937,7 +937,7 @@ object-fit: cover;
   color: var(--accent-color);
 }
 
-.theme-option.active {
+.theme-option.active, .lang-option.active {
   background-color: var(--accent-light);
   color: var(--accent-color);
   font-weight: 600;

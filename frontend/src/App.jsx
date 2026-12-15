@@ -407,6 +407,8 @@ function t(key) {
       theme_active_badge: "適用中",
       account_panel_title: "アカウント",
       account_panel_desc: "アカウント情報とサインイン状態を確認できます。",
+      language_panel_title: "言語",
+      language_panel_desc: "表示言語を切り替えられます。",
       tab_my_folders: "マイドライブ",
       tab_global_folders: "公開フォルダ",
       search_placeholder: "フォルダーを検索...",
@@ -498,6 +500,8 @@ function t(key) {
       theme_active_badge: "Active",
       account_panel_title: "Account",
       account_panel_desc: "Check your account information and sign-in status.",
+      language_panel_title: "Language",
+      language_panel_desc: "Switch the display language.",
       tab_my_folders: "My Drive",
       tab_global_folders: "Public Folders",
       search_placeholder: "Search folders...",
@@ -1332,19 +1336,6 @@ localStorage.removeItem('session:v1')
                 <FolderPlus size={17} /> <span>{t('btn_create_folder')}</span>
               </button>
             )}
-
-            <div className="lang-menu">
-              <button className="lang-btn" onClick={() => { setLangMenuOpen(!langMenuOpen) }}>
-                <Globe size={15} />
-                <span>{lang.toUpperCase()}</span>
-              </button>
-              {langMenuOpen && (
-                <div className="lang-dropdown">
-                  <button className={`lang-option ${lang === 'ja' ? 'active' : ''}`} onClick={() => selectLanguage('ja')}>🇯🇵 日本語</button>
-                  <button className={`lang-option ${lang === 'en' ? 'active' : ''}`} onClick={() => selectLanguage('en')}>🇺🇸 English</button>
-                </div>
-              )}
-            </div>
           </div>
         </header>
 
@@ -1402,6 +1393,45 @@ localStorage.removeItem('session:v1')
       onLogin={handleAccountLogin}
       onLogout={handleLogout}
     />
+
+    <div className="os-language-card">
+      <div className="os-language-info">
+        <h3 className="os-language-title">{t('language_panel_title')}</h3>
+        <p className="os-language-desc">{t('language_panel_desc')}</p>
+      </div>
+      <div className="lang-menu">
+        <button
+          type="button"
+          className="lang-btn"
+          aria-haspopup="menu"
+          aria-expanded={langMenuOpen}
+          onClick={() => setLangMenuOpen(!langMenuOpen)}
+        >
+          <Globe size={15} />
+          <span>{lang.toUpperCase()}</span>
+        </button>
+        {langMenuOpen && (
+          <div className="lang-dropdown" role="menu">
+            <button
+              type="button"
+              role="menuitem"
+              className={`lang-option ${lang === 'ja' ? 'active' : ''}`}
+              onClick={() => selectLanguage('ja')}
+            >
+              🇯🇵 日本語
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={`lang-option ${lang === 'en' ? 'active' : ''}`}
+              onClick={() => selectLanguage('en')}
+            >
+              🇺🇸 English
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
   </div>
 )}
 
