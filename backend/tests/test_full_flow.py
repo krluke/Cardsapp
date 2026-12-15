@@ -1,4 +1,6 @@
 import json
+import os
+from unittest.mock import patch
 from django.test import TransactionTestCase, Client
 from django.db import connection
 from django.conf import settings
@@ -261,3 +263,84 @@ class FullFlowTest(TransactionTestCase):
                     (second_folder_id,),
                 )
                 self.assertEqual(c.fetchone()[0], 0, table)
+
+    def test_public_owner_display_uses_username_or_anonymous(self):
+        with connection.cursor() as c:
+            c.execute(
+                "UPDATE folders SET visibility = 'public' WHERE id = %s",
+                (self.folder_id,),
+            )
+            c.execute(
+                "INSERT INTO cards (order_index, front_content, back_content, front_bg, back_bg, folder_id, tags) "
+                "VALUES (0, '<p>Front</p>', '<p>Back</p>', '', '', %s, '')",
+                (self.folder_id,),
+            )
+
+        folders_resp = self.client.get(
+            "/api/folders?tab=global-folders",
+            **self.auth_headers,
+        )
+        folder = next(f for f in folders_resp.json()["folders"] if f["id"] == self.folder_id)
+        self.assertEqual(folder["username"], self.username)
+        self.assertEqual(folder["is_owner"], 1)
+
+        cards_resp = self.client.get("/api/cards/public")
+        card = next(c for c in cards_resp.json()["cards"] if c["folder_id"] == self.folder_id)
+        self.assertEqual(card["folder_owner"], self.username)
+
+        # Missing username must display as Anonymous (never the email).
+        with connection.cursor() as c:
+            c.execute("UPDATE users SET username = NULL WHERE email = %s", (self.email,))
+
+        folders_resp = self.client.get("/api/folders?tab=global-folders")
+        folder = next(f for f in folders_resp.json()["folders"] if f["id"] == self.folder_id)
+        self.assertEqual(folder["username"], "Anonymous")
+        self.assertEqual(folder["is_owner"], 0)
+
+        cards_resp = self.client.get("/api/cards/public")
+        card = next(c for c in cards_resp.json()["cards"] if c["folder_id"] == self.folder_id)
+        self.assertEqual(card["folder_owner"], "Anonymous")
+
+    def test_clerk_auth_uses_clerk_username_not_account_name(self):
+        clerk_user = {
+            "email_addresses": [
+                {"id": "email_1", "email_address": self.email}
+            ],
+            "primary_email_address_id": "email_1",
+            "first_name": "Real",
+            "last_name": "Name",
+            "username": "clerk_handle",
+        }
+
+        with patch.dict(os.environ, {"CLERK_SECRET_KEY": "sk_test"}), patch(
+            "jwt.PyJWKClient"
+        ) as jwk_cls, patch("jwt.decode") as decode, patch("requests.get") as req_get:
+            jwk_cls.return_value.get_signing_key_from_jwt.return_value.key = "public-key"
+            decode.return_value = {"sub": "clerk_test_123"}
+            req_get.return_value.raise_for_status.return_value = None
+            req_get.return_value.json.return_value = clerk_user
+
+            resp = self.client.post(
+                "/api/clerk-auth",
+                json.dumps({"clerk_token": "token"}),
+                content_type="application/json",
+            )
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp.json()["username"], "clerk_handle")
+
+            with connection.cursor() as c:
+                c.execute("SELECT username FROM users WHERE email = %s", (self.email,))
+                self.assertEqual(c.fetchone()[0], "clerk_handle")
+
+            clerk_user["username"] = None
+            resp = self.client.post(
+                "/api/clerk-auth",
+                json.dumps({"clerk_token": "token"}),
+                content_type="application/json",
+            )
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp.json()["username"], "Anonymous")
+
+            with connection.cursor() as c:
+                c.execute("SELECT username FROM users WHERE email = %s", (self.email,))
+                self.assertIsNone(c.fetchone()[0])
