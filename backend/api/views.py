@@ -219,9 +219,7 @@ def clerk_auth(request):
     if not email:
         return JsonResponse({"message": "Email not found in Clerk user"}, status=400)
 
-    first_name = clerk_user.get("first_name") or ""
-    last_name = clerk_user.get("last_name") or ""
-    username = (first_name + " " + last_name).strip() or email.split("@")[0]
+    clerk_username = (clerk_user.get("username") or "").strip() or None
 
     with connection.cursor() as c:
         c.execute("SELECT * FROM users WHERE clerk_user_id = %s", (clerk_user_id,))
@@ -230,18 +228,29 @@ def clerk_auth(request):
         if user:
             if user["email"] != email:
                 old_email = user["email"]
-                c.execute("UPDATE users SET email = %s, username = %s WHERE clerk_user_id = %s", (email, username, clerk_user_id))
+                c.execute(
+                    "UPDATE users SET email = %s, username = %s WHERE clerk_user_id = %s",
+                    (email, clerk_username, clerk_user_id),
+                )
                 c.execute("UPDATE folders SET user_email = %s WHERE user_email = %s", (email, old_email))
                 c.execute("UPDATE folder_likes SET user_email = %s WHERE user_email = %s", (email, old_email))
                 c.execute("UPDATE folder_favorites SET user_email = %s WHERE user_email = %s", (email, old_email))
-                c.execute("SELECT * FROM users WHERE clerk_user_id = %s", (clerk_user_id,))
-                user = dictfetchone(c)
+            elif user["username"] != clerk_username:
+                c.execute(
+                    "UPDATE users SET username = %s WHERE clerk_user_id = %s",
+                    (clerk_username, clerk_user_id),
+                )
+            c.execute("SELECT * FROM users WHERE clerk_user_id = %s", (clerk_user_id,))
+            user = dictfetchone(c)
         else:
             c.execute("SELECT * FROM users WHERE email = %s", (email,))
             user = dictfetchone(c)
 
             if user:
-                c.execute("UPDATE users SET clerk_user_id = %s, username = %s WHERE email = %s", (clerk_user_id, username, email))
+                c.execute(
+                    "UPDATE users SET clerk_user_id = %s, username = %s WHERE email = %s",
+                    (clerk_user_id, clerk_username, email),
+                )
                 c.execute("SELECT * FROM users WHERE email = %s", (email,))
                 user = dictfetchone(c)
 
@@ -249,7 +258,7 @@ def clerk_auth(request):
             try:
                 c.execute(
                     "INSERT INTO users (email, username, password, clerk_user_id) VALUES (%s, %s, NULL, %s)",
-                    (email, username, clerk_user_id),
+                    (email, clerk_username, clerk_user_id),
                 )
                 c.execute("SELECT * FROM users WHERE email = %s", (email,))
                 user = dictfetchone(c)
@@ -263,7 +272,7 @@ def clerk_auth(request):
     return JsonResponse(
         {
             "message": "ログイン成功！",
-            "username": user["username"],
+            "username": user["username"] or "Anonymous",
             "email": user["email"],
             "clerkUserId": clerk_user_id,
             "csrfToken": csrf_token,
@@ -300,7 +309,7 @@ def get_user_stats(request):
             username = (
                 user_row["username"]
                 if user_row and user_row["username"]
-                else user_email.split("@")[0]
+                else "Anonymous"
             )
 
             c.execute(
@@ -440,7 +449,8 @@ def get_folders(request):
         else:
             fetch_sql = f"""
                 SELECT f.id, f.title, f.visibility,
-                       COALESCE(u.username, f.user_email) AS username,
+                       COALESCE(NULLIF(u.username, ''), 'Anonymous') AS username,
+                       CASE WHEN f.user_email = %s THEN 1 ELSE 0 END AS is_owner,
                        (SELECT COUNT(*) FROM folder_likes WHERE folder_id = f.id) as like_count,
                        (SELECT COUNT(*) FROM cards WHERE folder_id = f.id) as card_count,
                        EXISTS(SELECT 1 FROM folder_likes WHERE folder_id = f.id AND user_email = %s) as is_liked,
@@ -451,7 +461,7 @@ def get_folders(request):
                 ORDER BY {safe_order_by}
                 LIMIT %s OFFSET %s
             """
-            final_params = [user_email or '', user_email or ''] + params + [limit, offset]
+            final_params = [user_email or '', user_email or '', user_email or ''] + params + [limit, offset]
 
         with connection.cursor() as c:
             c.execute(fetch_sql, tuple(final_params))
@@ -1144,7 +1154,7 @@ def get_public_cards(request):
             SELECT c.id, c.front_content as front, c.back_content as back,
                    c.front_bg as frontBg, c.back_bg as backBg,
                    f.id as folder_id, f.title as folder_title,
-                   COALESCE(u.username, f.user_email) as folder_owner
+                   COALESCE(NULLIF(u.username, ''), 'Anonymous') as folder_owner
             FROM cards c
             JOIN folders f ON c.folder_id = f.id
             LEFT JOIN users u ON f.user_email = u.email OR f.user_email = u.username

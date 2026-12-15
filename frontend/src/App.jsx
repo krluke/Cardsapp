@@ -691,6 +691,7 @@ function HomePage({ clerkAvailable, clerkLoaded: clerkLoadedProp, devLogin, isSi
   const clerk = useMemo(() => clerkAvailable ? clerkProp : {}, [clerkAvailable, clerkProp])
   const exchangingRef = useRef(false)
   const exchangeFailCount = useRef(0)
+  const refreshedSessionRef = useRef(false)
   const sessionExpiredRef = useRef(false)
   const [foldersLoading, setFoldersLoading] = useState(true)
   const foldersLoadingRef = useRef(false)
@@ -886,6 +887,17 @@ localStorage.setItem('session:v1', JSON.stringify(session))
       exchangeFailCount.current = 0
     }
   }, [isSignedIn, user, userLoading, exchangeClerkToken])
+
+  useEffect(() => {
+    if (!isSignedIn) {
+      refreshedSessionRef.current = false
+      return
+    }
+    if (clerkLoaded && user && !refreshedSessionRef.current) {
+      refreshedSessionRef.current = true
+      exchangeClerkToken()
+    }
+  }, [isSignedIn, clerkLoaded, user, exchangeClerkToken])
 
   useEffect(() => {
     if (typeof clerk?.addListener !== 'function') return
@@ -1452,7 +1464,7 @@ localStorage.removeItem('session:v1')
 {(activeTab === 'my-folders' || activeTab === 'global-folders') && folders.length > 0 && (
   <div className="os-folder-grid">
     {folders.map((folder) => {
-      const isOwner = activeTab === 'my-folders' || folder.username === user?.username;
+      const isOwner = activeTab === 'my-folders' || Boolean(folder.is_owner);
       const canEdit = Boolean(user) && activeTab === 'my-folders';
       const cardCount = folder.card_count || folder.cardCount || 0;
       return (
@@ -1514,7 +1526,7 @@ localStorage.removeItem('session:v1')
           <div className="os-tile-footer">
             <span className="os-tile-badge">
               {activeTab === 'global-folders' && folder.username
-                ? `@${folder.username}`
+                ? (folder.username === 'Anonymous' ? folder.username : `@${folder.username}`)
                 : folder.visibility === 'public' ? t('badge_public') : t('badge_private')}
             </span>
             <span className="os-tile-open">{t('open_folder')} →</span>
