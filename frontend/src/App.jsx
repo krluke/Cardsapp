@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useSearchParams, Link } from 'react-router-dom'
-import { X, Folder, FolderOpen, FolderPlus, LayoutGrid, Palette, Globe, User, Settings, Trash2, ChevronLeft, ChevronRight, BookOpen, Plus, Bookmark, Heart, Check } from 'lucide-react'
+import { X, Folder, FolderOpen, FolderPlus, LayoutGrid, Palette, Globe, User, Settings, Trash2, ChevronLeft, ChevronRight, ChevronDown, BookOpen, Plus, Bookmark, Heart, Check } from 'lucide-react'
 import { ClerkProvider, useAuth, useClerk } from '@clerk/clerk-react'
 
 import AccountPage from './pages/AccountPage'
@@ -675,7 +675,6 @@ function HomePage({ clerkAvailable, clerkLoaded: clerkLoadedProp, devLogin, isSi
   }, [searchInput])
   const [folderTotalPages, setFolderTotalPages] = useState(1)
   const [cardTotalPages, setCardTotalPages] = useState(1)
-  const [langMenuOpen, setLangMenuOpen] = useState(false)
   const [theme, setTheme] = useState(() => localStorage.getItem('app-theme') || 'light')
   const [lang, setLang] = useState(() => localStorage.getItem('app-lang') || 'ja')
   const [showSettingsModal, setShowSettingsModal] = useState(false)
@@ -1020,7 +1019,6 @@ localStorage.removeItem('session:v1')
   const selectLanguage = (newLang) => {
     setLang(newLang)
     localStorage.setItem('app-lang', newLang)
-    setLangMenuOpen(false)
   }
 
   const openFolderSettings = (folder) => {
@@ -1132,7 +1130,6 @@ localStorage.removeItem('session:v1')
 
   const handleTabSelect = (tabKey) => {
     if (tabKey === activeTab) return
-    setLangMenuOpen(false)
     setActiveTab(tabKey)
     setPage(1)
     if (tabKey === 'global-cards') {
@@ -1157,7 +1154,6 @@ localStorage.removeItem('session:v1')
       next[existing] = { ...next[existing], ...tab }
       return next
     })
-    setLangMenuOpen(false)
     setActiveTab(tab.key)
     setPage(1)
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -1379,59 +1375,46 @@ localStorage.removeItem('session:v1')
 
 {activeTab === 'account' && (
   <div className="os-panel">
-    <div className="os-panel-head">
-      <h2 className="os-panel-title">{t('account_panel_title')}</h2>
-      <p className="os-panel-desc">{t('account_panel_desc')}</p>
-    </div>
-
-    <AccountInfo
-      clerkAvailable={clerkAvailable}
-      clerkLoaded={clerkLoaded}
-      signedIn={isSignedIn}
-      user={user}
-      lang={lang}
-      onLogin={handleAccountLogin}
-      onLogout={handleLogout}
-    />
-
-    <div className="os-language-card">
-      <div className="os-language-info">
-        <h3 className="os-language-title">{t('language_panel_title')}</h3>
-        <p className="os-language-desc">{t('language_panel_desc')}</p>
+    <section className="os-account-section">
+      <div className="os-panel-head">
+        <h2 className="os-panel-title">{t('language_panel_title')}</h2>
+        <p className="os-panel-desc">{t('language_panel_desc')}</p>
       </div>
-      <div className="lang-menu">
-        <button
-          type="button"
-          className="lang-btn"
-          aria-haspopup="menu"
-          aria-expanded={langMenuOpen}
-          onClick={() => setLangMenuOpen(!langMenuOpen)}
-        >
+
+      <div className="os-language-select">
+        <span className="os-language-select-icon" aria-hidden="true">
           <Globe size={15} />
-          <span>{lang.toUpperCase()}</span>
-        </button>
-        {langMenuOpen && (
-          <div className="lang-dropdown" role="menu">
-            <button
-              type="button"
-              role="menuitem"
-              className={`lang-option ${lang === 'ja' ? 'active' : ''}`}
-              onClick={() => selectLanguage('ja')}
-            >
-              🇯🇵 日本語
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className={`lang-option ${lang === 'en' ? 'active' : ''}`}
-              onClick={() => selectLanguage('en')}
-            >
-              🇺🇸 English
-            </button>
-          </div>
-        )}
+        </span>
+        <select
+          aria-label={t('language_panel_title')}
+          value={lang}
+          onChange={(e) => selectLanguage(e.target.value)}
+        >
+          <option value="ja">🇯🇵 日本語</option>
+          <option value="en">🇺🇸 English</option>
+        </select>
+        <span className="os-language-select-chevron" aria-hidden="true">
+          <ChevronDown size={16} />
+        </span>
       </div>
-    </div>
+    </section>
+
+    <section className="os-account-section">
+      <div className="os-panel-head">
+        <h2 className="os-panel-title">{t('account_panel_title')}</h2>
+        <p className="os-panel-desc">{t('account_panel_desc')}</p>
+      </div>
+
+      <AccountInfo
+        clerkAvailable={clerkAvailable}
+        clerkLoaded={clerkLoaded}
+        signedIn={isSignedIn}
+        user={user}
+        lang={lang}
+        onLogin={handleAccountLogin}
+        onLogout={handleLogout}
+      />
+    </section>
   </div>
 )}
 
